@@ -2261,14 +2261,22 @@ function buildOrderReviewRows(orders) {
 async function extractOrdersFromPhoto(image) {
   const { data, error } = await sb.functions.invoke('extract-orders', { body: { image } });
   if (error) {
-    let message = 'Could not read that screenshot. Try a clearer photo of the order list.';
+    let message = 'Could not reach the order reader. Try again in a moment.';
+    let code = 'api';
     try {
       const body = await error.context.json();
       if (body && body.message) message = body.message;
+      if (body && body.code) code = body.code;
     } catch (e) {}
-    throw new Error(message);
+    const err = new Error(message);
+    err.code = code;
+    throw err;
   }
-  return (data && data.orders) || [];
+  return {
+    orders: (data && data.orders) || [],
+    code: (data && data.code) || '',
+    message: (data && data.message) || ''
+  };
 }
 function resetOrderImport() {
   orderImport = null;
@@ -2283,7 +2291,7 @@ function orderMatchBadge(row) {
 }
 function renderOrderReview() {
   const rows = (orderImport && orderImport.rows) || [];
-  const cards = rows.length ? rows.map(row => {
+    const cards = rows.length ? rows.map(row => {
     const pickerId = 'oi-cust-' + row.i;
     return `<div class="order-review-card">
       <div class="order-review-top">
@@ -2301,7 +2309,7 @@ function renderOrderReview() {
         <div><label>PV</label><input id="oi-pv-${row.i}" class="field" inputmode="decimal" placeholder="VCS PV" value="${escAttr(row.pv)}"></div>
       </div>
     </div>`;
-  }).join('') : '<div class="empty">No customer receipts found in that photo.</div>';
+  }).join('') : (orderImport.error ? '' : '<div class="empty">No customer receipts found in that photo.</div>');
   return `
     <h2 style="font-size:1.2rem;margin-bottom:8px;">Review orders</h2>
     <p style="color:var(--dim);font-size:.9rem;line-height:1.45;">Nothing is saved until you confirm. Uncheck rows you do not want. Match each order to someone in your circle.</p>
@@ -2424,10 +2432,22 @@ async function handleOrderPhoto(event) {
     const image = await compressOrderPhoto(file);
     orderImport.preview = image;
     renderUploads();
-    const orders = await extractOrdersFromPhoto(image);
-    orderImport = { phase: 'review', preview: image, error: orders.length ? '' : 'No customer receipts found in that photo.', rows: buildOrderReviewRows(orders) };
+    const result = await extractOrdersFromPhoto(image);
+    const orders = result.orders || [];
+    const failedRead = !orders.length && result.code && result.code !== 'ok' && result.code !== 'empty';
+    orderImport = {
+      phase: 'review',
+      preview: image,
+      error: failedRead ? (result.message || 'Grok replied but we could not read the order list. Try the screenshot again.') : '',
+      rows: buildOrderReviewRows(orders)
+    };
   } catch (err) {
-    orderImport = { phase: 'review', preview: orderImport.preview || '', error: err.message || 'Could not read that screenshot.', rows: [] };
+    orderImport = {
+      phase: 'review',
+      preview: orderImport.preview || '',
+      error: err.message || 'Could not reach the order reader. Try again in a moment.',
+      rows: []
+    };
   }
   renderUploads();
 }
