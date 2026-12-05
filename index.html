@@ -42,8 +42,17 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-scroll { flex:1; overflow-y:auto; padding:16px; min-height:0; }
 .home-greeting { font-size:.9rem; color:var(--dim); margin-bottom:4px; }
 .home-title { font-size:1.2rem; font-weight:650; margin-bottom:14px; }
-.home-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:18px; }
+.home-kpis { margin-bottom:18px; }
+.home-kpi-section { margin-bottom:12px; }
+.home-kpi-title { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; margin-bottom:8px; }
+.home-stats { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:0; }
 .home-stat { background:#fff; border:1px solid var(--border); border-radius:14px; padding:12px 8px; text-align:center; box-shadow:var(--shadow); }
+.notify-modal.show { display:flex; }
+.notify-modal .modal-content { max-width:480px; margin:0 auto 0; border-radius:24px 24px 0 0; }
+@media (min-width:900px) {
+  .notify-modal.show { align-items:center; justify-content:center; padding:24px; }
+  .notify-modal .modal-content { border-radius:20px; margin:0; width:100%; }
+}
 .home-stat strong { display:block; font-size:1.25rem; color:var(--accent); }
 .home-stat span { font-size:.68rem; color:var(--dim); line-height:1.25; }
 .home-section-head { display:flex; justify-content:space-between; align-items:center; margin:8px 0 10px; }
@@ -215,7 +224,7 @@ body.in #app { display:flex; }
     <div class="home-scroll" id="home-scroll">
       <div class="home-greeting" id="home-greeting"></div>
       <div class="home-title">Your circle today</div>
-      <div class="home-stats" id="home-stats"></div>
+      <div class="home-kpis" id="home-kpis"></div>
       <div class="home-section-head">
         <h3 id="home-followup-title">Follow up</h3>
         <button type="button" onclick="showView('followup')">See all</button>
@@ -283,6 +292,7 @@ body.in #app { display:flex; }
 </div>
 
 <div id="modal" class="modal" onclick="if(event.target.id==='modal')closeModal()"><div class="modal-content" id="modal-content"></div></div>
+<div id="notify-modal" class="modal notify-modal" aria-live="polite"></div>
 
 <script>
 const CC = window.CC_CONFIG || {};
@@ -369,7 +379,7 @@ function previewClient() {
         _run(single) {
           const bag = bags()[name];
           if (state.op === 'insert') {
-            const row = { id: 'p' + Date.now(), ...state.row };
+            const row = { id: 'p' + Date.now(), created_at: new Date().toISOString(), customer_type: 'prospect', amway_member: false, ...state.row };
             if (name === 'customers') customers.push(row);
             if (name === 'activities') activities.unshift(row);
             if (name === 'reminders') reminders.push(row);
@@ -668,14 +678,17 @@ async function boot() {
   if (MOCK_PREVIEW) {
     currentUser = { id: 'preview', user_metadata: { full_name: 'McKinley' } };
     myIbo = '1234567';
+    const previewMonth = new Date().toISOString().slice(0, 7) + '-01T12:00:00.000Z';
     customers = [
-      { id: '1', name: 'Sarah Johnson', phone: '555-0101', email: 'sarah@email.com', preferred: 'Text', how_met: 'School', amway_id: '', last_contact: today(), notes: '' },
-      { id: '2', name: 'Mike Chen', phone: '555-0144', email: '', preferred: 'Call', how_met: 'Coffee shop', amway_id: '88921', last_contact: addDays(-21), notes: '' },
-      { id: '3', name: 'Wes Jones', phone: '', email: 'wes@email.com', preferred: 'Email', how_met: 'Meeting', amway_id: '', last_contact: addDays(-3), notes: '' }
+      { id: '1', name: 'Sarah Johnson', phone: '555-0101', email: 'sarah@email.com', preferred: 'Text', how_met: 'School', amway_id: '', last_contact: today(), notes: '', customer_type: 'customer', amway_member: false, created_at: previewMonth },
+      { id: '2', name: 'Mike Chen', phone: '555-0144', email: '', preferred: 'Call', how_met: 'Coffee shop', amway_id: '88921', last_contact: addDays(-21), notes: '', customer_type: 'customer', amway_member: true, amway_membership_start: addDays(-40), amway_membership_confirmed_at: null, amway_membership_snooze_until: null, created_at: addDays(-60) + 'T12:00:00.000Z' },
+      { id: '3', name: 'Wes Jones', phone: '', email: 'wes@email.com', preferred: 'Email', how_met: 'Meeting', amway_id: '', last_contact: addDays(-3), notes: '', customer_type: 'prospect', amway_member: false, created_at: new Date().toISOString() }
     ];
     activities = [
       { id: 'a1', customer_id: '1', date: today(), type: 'Call', notes: 'Talked about samples' },
+      { id: 'a5', customer_id: '1', date: addDays(-12), type: 'Purchase', notes: 'Monthly order' },
       { id: 'a2', customer_id: '2', date: addDays(-21), type: 'Text', notes: 'Checked in' },
+      { id: 'a6', customer_id: '2', date: addDays(-5), type: 'Purchase', notes: 'Reorder' },
       { id: 'a3', customer_id: '3', date: addDays(-2), type: 'Email', notes: 'Follow-up on order' },
       { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' }
     ];
@@ -690,6 +703,7 @@ async function boot() {
     await addMessage('Logged <strong>Call</strong> for Sarah Johnson: Talked about samples.', 'bot', true, false);
     showView('home');
     document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+    await runMembershipNotifications();
     return;
   }
   const { data: { session } } = await sb.auth.getSession();
@@ -719,6 +733,145 @@ async function loadData() {
   const profile = await sb.from('profiles').select('amway_id').eq('id', uid).maybeSingle();
   myIbo = profile.data?.amway_id || '';
   await reconcileProtocolReminders();
+  await runMembershipNotifications();
+}
+
+function customerTypeOf(c) {
+  const t = (c && c.customer_type) || 'prospect';
+  return t === 'customer' ? 'customer' : 'prospect';
+}
+function customerTypeLabel(c) {
+  return customerTypeOf(c) === 'customer' ? 'Customer' : 'Prospect';
+}
+function newCustomerDefaults(extra) {
+  return { customer_type: 'prospect', amway_member: false, amway_membership_start: null, amway_membership_confirmed_at: null, amway_membership_snooze_until: null, ...extra };
+}
+function calendarMonthPrefix(d) {
+  const x = d || new Date();
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0');
+}
+function createdThisCalendarMonth(c) {
+  const raw = c && c.created_at;
+  if (!raw) return false;
+  return String(raw).slice(0, 7) === calendarMonthPrefix();
+}
+function lastPurchaseDate(customerId) {
+  const purchases = activities.filter(a => a.customer_id === customerId && String(a.type || '').toLowerCase() === 'purchase' && a.date);
+  if (!purchases.length) return '';
+  return purchases.map(a => a.date).sort().pop();
+}
+function hasPurchaseOnOrAfter(customerId, sinceDate) {
+  return activities.some(a => a.customer_id === customerId && String(a.type || '').toLowerCase() === 'purchase' && a.date && a.date >= sinceDate);
+}
+function hasPurchaseThisCalendarMonth(customerId) {
+  const month = calendarMonthPrefix();
+  return activities.some(a => a.customer_id === customerId && String(a.type || '').toLowerCase() === 'purchase' && (a.date || '').slice(0, 7) === month);
+}
+function membershipAnchorDay(startStr) {
+  if (!startStr) return 1;
+  return parseInt(String(startStr).slice(8, 10), 10) || 1;
+}
+function membershipPeriodStart(startStr, refStr) {
+  const ref = refStr || today();
+  const [y, m, d] = ref.split('-').map(Number);
+  const anchor = membershipAnchorDay(startStr);
+  const dim = new Date(y, m, 0).getDate();
+  const dayThis = Math.min(anchor, dim);
+  if (d >= dayThis) {
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(dayThis).padStart(2, '0');
+  }
+  const prev = new Date(y, m - 1, 1);
+  const py = prev.getFullYear();
+  const pm = prev.getMonth() + 1;
+  const dimPrev = new Date(py, pm, 0).getDate();
+  const dayPrev = Math.min(anchor, dimPrev);
+  return py + '-' + String(pm).padStart(2, '0') + '-' + String(dayPrev).padStart(2, '0');
+}
+function membershipConfirmationDue(c) {
+  if (!c || !c.amway_member || !c.amway_membership_start) return false;
+  if (c.amway_membership_snooze_until && new Date(c.amway_membership_snooze_until) > new Date()) return false;
+  const periodStart = membershipPeriodStart(c.amway_membership_start, today());
+  if (today() < periodStart) return false;
+  const confirmed = c.amway_membership_confirmed_at ? String(c.amway_membership_confirmed_at).slice(0, 10) : '';
+  return !confirmed || confirmed < periodStart;
+}
+function customersNeedingMembershipConfirm() {
+  return customers.filter(membershipConfirmationDue).sort((a, b) => a.name.localeCompare(b.name));
+}
+function homeKpiStats() {
+  const since90 = addDays(-90);
+  const prospects = customers.filter(c => customerTypeOf(c) === 'prospect');
+  const paying = customers.filter(c => customerTypeOf(c) === 'customer');
+  const members = customers.filter(c => !!c.amway_member);
+  const month = calendarMonthPrefix();
+  return {
+    prospectsTotal: prospects.length,
+    prospectsNewMonth: prospects.filter(createdThisCalendarMonth).length,
+    customersActive90: paying.filter(c => hasPurchaseOnOrAfter(c.id, since90)).length,
+    customersOrderingMonth: paying.filter(c => hasPurchaseThisCalendarMonth(c.id)).length,
+    membersActive90: members.filter(c => hasPurchaseOnOrAfter(c.id, since90)).length,
+    membersNewMonth: members.filter(c => c.amway_membership_start && String(c.amway_membership_start).slice(0, 7) === month).length,
+    openCount: openRemindersSorted().length
+  };
+}
+async function applyActivityCustomerUpdates(person, type, activityDate) {
+  const d = activityDate || today();
+  await sb.from('customers').update({ last_contact: d }).eq('id', person.id);
+  person.last_contact = d;
+  if (String(type || '').toLowerCase() === 'purchase') {
+    if (customerTypeOf(person) !== 'customer') {
+      await sb.from('customers').update({ customer_type: 'customer' }).eq('id', person.id);
+      person.customer_type = 'customer';
+    }
+    if ((person.outreach_protocol || 'none') === 'first_time_order' && !person.protocol_anchor) {
+      await sb.from('customers').update({ protocol_anchor: d }).eq('id', person.id);
+      person.protocol_anchor = d;
+    }
+  }
+  await reconcileProtocolReminders();
+  if (currentView === 'home') renderHome();
+}
+function closeNotifyModal() {
+  const el = document.getElementById('notify-modal');
+  if (el) { el.classList.remove('show'); el.innerHTML = ''; }
+}
+function showMembershipConfirmDialog(c) {
+  return new Promise(resolve => {
+    const el = document.getElementById('notify-modal');
+    const anchor = formatDate(c.amway_membership_start);
+    el.innerHTML = `<div class="modal-content" role="dialog" aria-labelledby="notify-title">
+      <div class="heard-label">Notifications</div>
+      <h3 id="notify-title" style="margin:6px 0 10px;">Amway membership check-in</h3>
+      <p style="line-height:1.45;margin-bottom:14px;">Confirm whether <strong>${esc(c.name)}</strong> is still an active Amway member. Membership started ${esc(anchor)}; we can’t sync Amway automatically, so please confirm each month.</p>
+      <button class="btn" style="margin-top:0;" onclick="membershipNotifyAction('${c.id}','active')">Still Active</button>
+      <button class="btn ghost" onclick="membershipNotifyAction('${c.id}','inactive')">No Longer Active</button>
+      <button class="btn ghost" onclick="membershipNotifyAction('${c.id}','snooze')">Confirm Later (24h)</button>
+    </div>`;
+    window._notifyResolve = resolve;
+    el.classList.add('show');
+  });
+}
+async function membershipNotifyAction(id, action) {
+  const c = customerById(id);
+  if (!c) { closeNotifyModal(); if (window._notifyResolve) { window._notifyResolve(); window._notifyResolve = null; } return; }
+  let patch = {};
+  if (action === 'active') {
+    patch = { amway_member: true, amway_membership_confirmed_at: today(), amway_membership_snooze_until: null };
+  } else if (action === 'inactive') {
+    patch = { amway_member: false, amway_membership_snooze_until: null };
+  } else {
+    patch = { amway_membership_snooze_until: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() };
+  }
+  const { error } = await sb.from('customers').update(patch).eq('id', id);
+  if (error) { alert(error.message); return; }
+  Object.assign(c, patch);
+  closeNotifyModal();
+  if (currentView === 'home') renderHome();
+  if (window._notifyResolve) { window._notifyResolve(); window._notifyResolve = null; }
+}
+async function runMembershipNotifications() {
+  const due = customersNeedingMembershipConfirm();
+  for (const c of due) await showMembershipConfirmDialog(c);
 }
 
 function customerPicker(pickerId, selectedId) {
@@ -845,18 +998,6 @@ function closeChatSheet() {
   document.body.classList.remove('chat-sheet-open');
   syncChatComposerPlacement();
 }
-function homeWeekStats() {
-  const range = parseTimeRange('past week');
-  const reached = customersReachedInRange(range.start, range.end, OUTREACH_TYPES).length;
-  const open = openRemindersSorted();
-  const dueNow = open.filter(r => r.reminder_date && r.reminder_date <= today()).length;
-  return {
-    reached,
-    dueNow,
-    quiet: staleCustomers().length,
-    openCount: open.length
-  };
-}
 function recentCustomersHome(limit) {
   const n = limit || 8;
   const scored = customers.map(c => {
@@ -881,13 +1022,31 @@ function renderHome() {
   const name = displayName();
   const greet = document.getElementById('home-greeting');
   if (greet) greet.textContent = name ? 'Good morning, ' + name.split(' ')[0] : 'Welcome back';
-  const stats = homeWeekStats();
-  const statsEl = document.getElementById('home-stats');
+  const stats = homeKpiStats();
+  const statsEl = document.getElementById('home-kpis');
   if (statsEl) {
     statsEl.innerHTML = `
-      <div class="home-stat"><strong>${stats.reached}</strong><span>Reached<br>this week</span></div>
-      <div class="home-stat"><strong>${stats.dueNow}</strong><span>Due<br>now</span></div>
-      <div class="home-stat"><strong>${stats.quiet}</strong><span>Going<br>quiet</span></div>`;
+      <div class="home-kpi-section">
+        <div class="home-kpi-title">Prospects</div>
+        <div class="home-stats">
+          <div class="home-stat"><strong>${stats.prospectsTotal}</strong><span>Active<br>prospects</span></div>
+          <div class="home-stat"><strong>${stats.prospectsNewMonth}</strong><span>New this<br>month</span></div>
+        </div>
+      </div>
+      <div class="home-kpi-section">
+        <div class="home-kpi-title">Customers</div>
+        <div class="home-stats">
+          <div class="home-stat"><strong>${stats.customersActive90}</strong><span>Active (order<br>90 days)</span></div>
+          <div class="home-stat"><strong>${stats.customersOrderingMonth}</strong><span>Ordering<br>this month</span></div>
+        </div>
+      </div>
+      <div class="home-kpi-section">
+        <div class="home-kpi-title">Amway Members</div>
+        <div class="home-stats">
+          <div class="home-stat"><strong>${stats.membersActive90}</strong><span>Active (order<br>90 days)</span></div>
+          <div class="home-stat"><strong>${stats.membersNewMonth}</strong><span>New this<br>month</span></div>
+        </div>
+      </div>`;
   }
   const title = document.getElementById('home-followup-title');
   if (title) title.textContent = stats.openCount ? `Follow up · ${stats.openCount} need you` : 'Follow up';
@@ -1462,7 +1621,7 @@ function planAdd(text) {
   if (met) { howMet = met[1].trim(); cleaned = cleaned.replace(met[0], ''); }
   const name = cleaned.split(/[.\n]/)[0].replace(/\s+/g, ' ').trim();
   if (!name) return null;
-  const row = { user_id: currentUser.id, name, preferred, how_met: howMet, sponsor_id: null, phone: '', email: '', notes: '' };
+  const row = newCustomerDefaults({ user_id: currentUser.id, name, preferred, how_met: howMet, sponsor_id: null, phone: '', email: '', notes: '' });
   return {
     summary: 'Add <strong>' + esc(name) + '</strong>' + (howMet ? ' · met ' + esc(howMet) : ''),
     run: async () => {
@@ -1486,13 +1645,7 @@ function planLog(customer, type, notes) {
       const { data, error } = await sb.from('activities').insert(row).select().single();
       if (error) { await addMessage('Could not log activity: ' + error.message); return; }
       activities.unshift(data);
-      await sb.from('customers').update({ last_contact: today() }).eq('id', person.id);
-      person.last_contact = today();
-      if (type === 'Purchase' && (person.outreach_protocol || 'none') === 'first_time_order' && !person.protocol_anchor) {
-        await sb.from('customers').update({ protocol_anchor: today() }).eq('id', person.id);
-        person.protocol_anchor = today();
-      }
-      await reconcileProtocolReminders();
+      await applyActivityCustomerUpdates(person, type, data.date);
       await maybeCompletePendingReminder(person.id);
       await addMessage('Logged ' + whoLink(person.id, type) + ' for ' + whoLink(person.id, person.name) + (notes ? ': ' + esc(notes) : '') + '.', 'bot', true);
     }
@@ -1703,7 +1856,7 @@ register({
     }
     const name = cleaned.split(/[.\n]/)[0].replace(/\s+/g, ' ').trim();
     if (!name) { await addMessage("I need a name."); return; }
-    const row = { user_id: currentUser.id, name, preferred, how_met: howMet, sponsor_id: sponsorId, phone: '', email: '', notes: '' };
+    const row = newCustomerDefaults({ user_id: currentUser.id, name, preferred, how_met: howMet, sponsor_id: sponsorId, phone: '', email: '', notes: '' });
     await askConfirm(
       'Add customer <strong>' + esc(name) + '</strong><br>Met: ' + esc(howMet || '—') + '<br>Preferred: ' + esc(preferred) + (sponsorId ? '<br>Sponsor linked' : ''),
       async () => {
@@ -1755,13 +1908,7 @@ async function finishActivity(customer, type, notes) {
       const { data, error } = await sb.from('activities').insert(row).select().single();
       if (error) { await addMessage('Could not log activity: ' + error.message); return; }
       activities.unshift(data);
-      await sb.from('customers').update({ last_contact: today() }).eq('id', person.id);
-      person.last_contact = today();
-      if (type === 'Purchase' && (person.outreach_protocol || 'none') === 'first_time_order' && !person.protocol_anchor) {
-        await sb.from('customers').update({ protocol_anchor: today() }).eq('id', person.id);
-        person.protocol_anchor = today();
-      }
-      await reconcileProtocolReminders();
+      await applyActivityCustomerUpdates(person, type, data.date);
       await maybeCompletePendingReminder(person.id);
       await addMessage('Logged ' + whoLink(person.id, type) + ' for ' + whoLink(person.id, person.name) + (notes ? ': ' + esc(notes) : '') + '.', 'bot', true);
     }
@@ -1872,7 +2019,7 @@ function renderCustomers() {
       <button class="btn" style="width:auto;padding:10px 14px;margin:0;" onclick="exportData()">Export</button>
     </div>` + (customers.length ? customers.map(c => `
       <div class="customer-card" onclick="openCard('${c.id}')">
-        <strong>${esc(c.name)}</strong> <span class="badge">${esc(c.preferred || 'Text')}</span>${(c.outreach_protocol || 'none') !== 'none' ? ' <span class="protocol-badge">' + esc(outreachProtocolLabel(c)) + '</span>' : ''}
+        <strong>${esc(c.name)}</strong> <span class="badge">${esc(customerTypeLabel(c))}</span> <span class="badge">${esc(c.preferred || 'Text')}</span>${c.amway_member ? ' <span class="protocol-badge">Amway member</span>' : ''}${(c.outreach_protocol || 'none') !== 'none' ? ' <span class="protocol-badge">' + esc(outreachProtocolLabel(c)) + '</span>' : ''}
         <div style="color:var(--dim);font-size:.85rem;margin-top:4px;">Last: ${formatDate(c.last_contact)}</div>
       </div>`).join('') : '<div class="empty">No customers yet.</div>');
 }
@@ -2067,9 +2214,14 @@ function customerDetailHeader(c) {
   const notes = c.notes ? '<p style="color:var(--dim);font-size:.85rem;margin:8px 0 12px;">' + esc(c.notes) + '</p>' : '';
   const proto = (c.outreach_protocol || 'none') !== 'none'
     ? '<div style="margin:4px 0 8px;"><span class="protocol-badge">' + esc(outreachProtocolLabel(c)) + ' outreach</span></div>' : '';
+  const memberLine = c.amway_member
+    ? '<div style="margin:4px 0 8px;"><span class="protocol-badge">Amway member</span>' + (c.amway_membership_start ? ' · since ' + esc(formatDate(c.amway_membership_start)) : '') + '</div>'
+    : '';
   return `<h2 style="font-size:1.3rem;">${esc(c.name)}</h2>
+    <div style="margin:4px 0 6px;"><span class="badge">${esc(customerTypeLabel(c))}</span></div>
     ${proto}
-    <div style="color:var(--dim);font-size:.85rem;margin:6px 0 8px;">Preferred: ${esc(c.preferred || '—')} · Met: ${esc(c.how_met || '—')}${c.amway_id ? ' · Amway ' + esc(c.amway_id) : ''}</div>
+    ${memberLine}
+    <div style="color:var(--dim);font-size:.85rem;margin:6px 0 8px;">Preferred: ${esc(c.preferred || '—')} · Met: ${esc(c.how_met || '—')}${c.amway_id ? ' · Amway ID ' + esc(c.amway_id) : ''}</div>
     <div style="margin-bottom:12px;">${customerContactLine(c)}</div>
     ${notes}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
@@ -2087,21 +2239,42 @@ function outreachProtocolOptions(current) {
     return `<option value="${p}"${sel}>${esc(OUTREACH_LABELS[p])}</option>`;
   }).join('');
 }
+function customerTypeOptions(current) {
+  return ['prospect', 'customer'].map(v => {
+    const label = v === 'customer' ? 'Customer' : 'Prospect';
+    const sel = customerTypeOf({ customer_type: current || 'prospect' }) === v ? ' selected' : '';
+    return `<option value="${v}"${sel}>${label}</option>`;
+  }).join('');
+}
+function toggleAmwayMemberFields() {
+  const on = document.getElementById('edit-cust-amway-member') && document.getElementById('edit-cust-amway-member').checked;
+  ['edit-cust-membership-start-wrap', 'edit-cust-membership-start'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = on ? 'block' : 'none';
+  });
+}
 function editCustomer(id) {
   const c = customerById(id);
   if (!c) return;
   const anchor = c.protocol_anchor || protocolOrderAnchor(c) || '';
   const proto = c.outreach_protocol || 'none';
+  const member = !!c.amway_member;
+  const memberStart = c.amway_membership_start || '';
   const anchorBlock = `<label id="edit-cust-anchor-wrap" style="display:${proto === 'first_time_order' ? 'block' : 'none'};">Order date (first purchase)</label>
     <input id="edit-cust-protocol-anchor" class="field" type="date" value="${escAttr(anchor)}" style="display:${proto === 'first_time_order' ? 'block' : 'none'};" onchange="toggleProtocolAnchorField()">`;
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     <h3>Edit customer</h3>
+    <label>Customer type</label><select id="edit-cust-type" class="field">${customerTypeOptions(c.customer_type)}</select>
     <label>Name</label><input id="edit-cust-name" class="field" value="${escAttr(c.name)}">
     <label>How you met</label><input id="edit-cust-how-met" class="field" value="${escAttr(c.how_met || '')}">
     <label>Phone</label><input id="edit-cust-phone" class="field" type="tel" value="${escAttr(c.phone || '')}">
     <label>Email</label><input id="edit-cust-email" class="field" type="email" value="${escAttr(c.email || '')}">
     <label>Preferred contact</label><select id="edit-cust-preferred" class="field">${preferredOptions(c.preferred || 'Text')}</select>
     <label>Amway customer ID</label><input id="edit-cust-amway" class="field" value="${escAttr(c.amway_id || '')}">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;"><input type="checkbox" id="edit-cust-amway-member" ${member ? 'checked' : ''} onchange="toggleAmwayMemberFields()"> Amway member</label>
+    <p style="color:var(--dim);font-size:.78rem;margin-top:4px;">Confirm membership monthly in notifications—we can’t sync Amway automatically.</p>
+    <label id="edit-cust-membership-start-wrap" style="display:${member ? 'block' : 'none'};">Current membership start date</label>
+    <input id="edit-cust-membership-start" class="field" type="date" value="${escAttr(memberStart)}" style="display:${member ? 'block' : 'none'};">
     <label>Notes</label><textarea id="edit-cust-notes" class="field" rows="3">${esc(c.notes || '')}</textarea>
     <label>Outreach protocol</label>
     <select id="edit-cust-protocol" class="field" onchange="toggleProtocolAnchorField()">${outreachProtocolOptions(proto)}</select>
@@ -2123,7 +2296,14 @@ function readCustomerEditForm() {
   const proto = document.getElementById('edit-cust-protocol').value;
   let anchor = document.getElementById('edit-cust-protocol-anchor').value || null;
   if (proto !== 'first_time_order') anchor = null;
+  const amwayMember = document.getElementById('edit-cust-amway-member').checked;
+  let membershipStart = document.getElementById('edit-cust-membership-start').value || null;
+  if (!amwayMember) membershipStart = null;
+  else if (!membershipStart) membershipStart = today();
   return {
+    customer_type: document.getElementById('edit-cust-type').value === 'customer' ? 'customer' : 'prospect',
+    amway_member: amwayMember,
+    amway_membership_start: membershipStart,
     name: document.getElementById('edit-cust-name').value.trim(),
     how_met: document.getElementById('edit-cust-how-met').value.trim(),
     phone: document.getElementById('edit-cust-phone').value.trim(),
@@ -2142,6 +2322,8 @@ function reviewCustomerEdit(id) {
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     <div class="heard-label">I heard this</div>
     <div>Update <strong>${esc(draft.name)}</strong><br>
+    Type: ${esc(draft.customer_type === 'customer' ? 'Customer' : 'Prospect')}<br>
+    Amway member: ${draft.amway_member ? 'Yes' + (draft.amway_membership_start ? ' · since ' + esc(formatDate(draft.amway_membership_start)) : '') : 'No'}<br>
     Met: ${esc(draft.how_met || '—')}<br>
     Phone: ${esc(draft.phone || '—')}<br>
     Email: ${esc(draft.email || '—')}<br>
@@ -2155,7 +2337,11 @@ function reviewCustomerEdit(id) {
 async function saveCustomerEdit() {
   const draft = window._customerDraft;
   if (!draft) return;
+  const prev = customerById(draft.id);
   const patch = {
+    customer_type: draft.customer_type,
+    amway_member: draft.amway_member,
+    amway_membership_start: draft.amway_membership_start,
     name: draft.name,
     how_met: draft.how_met,
     phone: draft.phone,
@@ -2166,12 +2352,20 @@ async function saveCustomerEdit() {
     outreach_protocol: draft.outreach_protocol || 'none',
     protocol_anchor: draft.protocol_anchor || null
   };
+  if (draft.amway_member && (!prev || !prev.amway_member || prev.amway_membership_start !== draft.amway_membership_start)) {
+    patch.amway_membership_confirmed_at = today();
+    patch.amway_membership_snooze_until = null;
+  }
+  if (!draft.amway_member) {
+    patch.amway_membership_snooze_until = null;
+  }
   const { error } = await sb.from('customers').update(patch).eq('id', draft.id);
   if (error) { alert(error.message); return; }
   const c = customerById(draft.id);
   if (c) Object.assign(c, patch);
   window._customerDraft = null;
   await reconcileProtocolReminders();
+  if (currentView === 'home') renderHome();
   openCard(draft.id);
   if (currentView === 'customers') renderCustomers();
 }
@@ -2255,6 +2449,12 @@ async function saveActivityEdit() {
   const a = activities.find(x => x.id === draft.id);
   if (a) { a.date = draft.date; a.type = draft.type; a.notes = draft.notes; }
   await refreshLastContact(draft.customerId);
+  const person = customerById(draft.customerId);
+  if (person && String(draft.type || '').toLowerCase() === 'purchase') {
+    await sb.from('customers').update({ customer_type: 'customer' }).eq('id', person.id);
+    person.customer_type = 'customer';
+    if (currentView === 'home') renderHome();
+  }
   await reconcileProtocolReminders();
   openCard(draft.customerId);
 }
@@ -2318,13 +2518,13 @@ async function importCsv(text) {
     const cells = (lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || []).map(c => c.replace(/^"|"$/g, '').trim());
     const name = cells[idx('name')] || cells[0];
     if (!name || findByName(name)) continue;
-    const { data, error } = await sb.from('customers').insert({
+    const { data, error } = await sb.from('customers').insert(newCustomerDefaults({
       user_id: currentUser.id, name,
       phone: cells[idx('phone')] || '',
       email: cells[idx('email')] || '',
       how_met: cells[idx('met')] || '',
       preferred: cells[idx('prefer')] || 'Text'
-    }).select().single();
+    })).select().single();
     if (!error && data) { customers.push(data); added++; }
   }
   await addMessage(`Imported ${added} customer${added === 1 ? '' : 's'}.`);
@@ -2341,9 +2541,9 @@ async function importVcf(text) {
     if (findByName(name)) continue;
     const phone = (card.match(/TEL[^:]*:([^\r\n]+)/i) || [])[1] || '';
     const email = (card.match(/EMAIL[^:]*:([^\r\n]+)/i) || [])[1] || '';
-    const { data, error } = await sb.from('customers').insert({
+    const { data, error } = await sb.from('customers').insert(newCustomerDefaults({
       user_id: currentUser.id, name, phone: phone.trim(), email: email.trim(), preferred: phone ? 'Call' : 'Text'
-    }).select().single();
+    })).select().single();
     if (!error && data) { customers.push(data); added++; }
   }
   await addMessage(`Imported ${added} contact${added === 1 ? '' : 's'} from vCard.`);
