@@ -146,12 +146,13 @@ body.in #app { display:flex; }
 #customer-pane { display:none; }
 .pane-empty { color:var(--dim); text-align:center; padding:48px 16px; }
 @media (min-width: 900px) {
-  body.in #app { display:grid; grid-template-columns:220px minmax(0,1fr) 360px; grid-template-rows:minmax(0,1fr); height:100dvh; }
-  #app > header { grid-column:1; border-bottom:none; border-right:1px solid var(--border); height:100%; overflow:auto; }
-  #app > header .topbar { flex-direction:column; align-items:flex-start; gap:10px; }
-  .nav-btns { flex-direction:column; background:transparent; padding:8px 0 0; overflow:visible; }
-  .nav-btn { flex:none; text-align:left; padding:10px 12px; }
-  body.in #app { grid-template-columns:220px minmax(0,1fr) 360px; }
+  body.in #app { display:grid; grid-template-columns:72px minmax(0,1fr) 360px; grid-template-rows:minmax(0,1fr); height:100dvh; }
+  #app > header { grid-column:1; border-bottom:none; border-right:1px solid var(--border); height:100%; overflow:auto; padding:10px 4px 64px; align-items:center; }
+  #app > header .topbar { flex-direction:column; align-items:center; gap:6px; width:100%; }
+  #app > header .topbar h1 { display:none; }
+  #app > header .topbar > div { justify-content:center; }
+  .nav-btns { flex-direction:column; background:transparent; padding:4px 0 0; overflow:visible; width:100%; gap:2px; }
+  .nav-btn { flex:none; justify-content:center; padding:12px 4px; min-height:44px; min-width:44px; width:100%; }
   #center-stage { grid-column:2; grid-row:1; min-height:0; align-items:center; }
   #tab-home:checked ~ #center-stage #home-view,
   #tab-customers:checked ~ #center-stage #customers-view,
@@ -166,8 +167,8 @@ body.in #app { display:flex; }
   #customer-pane-body { padding:8px 18px 28px; }
   .input-area { padding-bottom:16px; }
   #app > header { position:relative; }
-  #help-btn { position:absolute; left:16px; bottom:18px; }
-  #amway-link { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); }
+  #help-btn { position:absolute; left:50%; transform:translateX(-50%); bottom:46px; width:44px; height:44px; }
+  #amway-link { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); width:34px; }
   #env-banner { display:none; }
   body.env-dev #login-screen .login-dev-banner { padding:5px 12px; margin-bottom:12px; font-size:.68rem; }
   #chat-toolbar { max-width:760px; width:100%; margin:0 auto; padding-left:16px; padding-right:16px; }
