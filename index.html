@@ -45,11 +45,10 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-kpis { margin-bottom:12px; }
 .home-kpi-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px 8px; }
 .home-kpi-colhead { font-size:.65rem; letter-spacing:.05em; text-transform:uppercase; color:#38539A; font-weight:700; text-align:center; padding:0 2px 2px; }
-.home-kpi-tile { background:#fff; border:1px solid var(--border); border-radius:10px; padding:7px 6px 6px; text-align:center; box-shadow:var(--shadow); min-width:0; }
-.home-kpi-tile-top { display:flex; align-items:flex-start; justify-content:center; gap:2px; }
-.home-kpi-tile strong { font-size:1.05rem; line-height:1.1; color:var(--accent); }
+.home-kpi-tile { position:relative; background:#fff; border:1px solid var(--border); border-radius:10px; padding:18px 6px 6px; text-align:center; box-shadow:var(--shadow); min-width:0; }
+.home-kpi-tile strong { display:block; font-size:1.05rem; line-height:1.1; color:var(--accent); }
 .home-kpi-tile .kpi-label { display:block; font-size:.62rem; color:var(--dim); line-height:1.2; margin-top:2px; }
-.home-kpi-info { flex-shrink:0; width:22px; height:22px; padding:0; margin:-2px 0 0; border:none; background:none; color:#8e8e93; font-size:.72rem; font-weight:700; line-height:22px; cursor:pointer; border-radius:50%; touch-action:manipulation; }
+.home-kpi-info { position:absolute; top:3px; right:3px; width:22px; height:22px; padding:0; margin:0; border:none; background:none; color:#8e8e93; font-size:.72rem; font-weight:700; line-height:22px; cursor:pointer; border-radius:50%; touch-action:manipulation; }
 .home-kpi-info:hover, .home-kpi-info:focus { color:var(--accent); outline:none; }
 .home-kpi-info[aria-expanded="true"] { color:var(--accent); background:#e8ecf7; }
 #kpi-tip-popover { position:fixed; z-index:150; display:none; max-width:min(280px,calc(100vw - 24px)); padding:10px 12px; background:#2c2c2c; color:#fff; font-size:.8rem; line-height:1.45; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.22); pointer-events:auto; text-align:left; }
@@ -847,13 +846,6 @@ function bindHomeKpiTips() {
     e.preventDefault();
     openKpiTip(btn);
   });
-  root.addEventListener('touchend', (e) => {
-    const btn = e.target.closest('.home-kpi-info');
-    if (!btn) return;
-    e.stopPropagation();
-    e.preventDefault();
-    openKpiTip(btn);
-  }, { passive: false });
 }
 function membershipAnchorDay(startStr) {
   if (!startStr) return 1;
