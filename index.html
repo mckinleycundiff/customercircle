@@ -681,7 +681,7 @@ async function boot() {
     const previewMonth = new Date().toISOString().slice(0, 7) + '-01T12:00:00.000Z';
     customers = [
       { id: '1', name: 'Sarah Johnson', phone: '555-0101', email: 'sarah@email.com', preferred: 'Text', how_met: 'School', amway_id: '', last_contact: today(), notes: '', customer_type: 'customer', amway_member: false, created_at: previewMonth },
-      { id: '2', name: 'Mike Chen', phone: '555-0144', email: '', preferred: 'Call', how_met: 'Coffee shop', amway_id: '88921', last_contact: addDays(-21), notes: '', customer_type: 'customer', amway_member: true, amway_membership_start: addDays(-40), amway_membership_confirmed_at: null, amway_membership_snooze_until: null, created_at: addDays(-60) + 'T12:00:00.000Z' },
+      { id: '2', name: 'Mike Chen', phone: '555-0144', email: '', preferred: 'Call', how_met: 'Coffee shop', amway_id: '88921', last_contact: addDays(-21), notes: '', customer_type: 'customer', amway_member: true, amway_membership_start: addDays(-60), amway_membership_confirmed_at: addDays(-32), amway_membership_snooze_until: null, created_at: addDays(-60) + 'T12:00:00.000Z' },
       { id: '3', name: 'Wes Jones', phone: '', email: 'wes@email.com', preferred: 'Email', how_met: 'Meeting', amway_id: '', last_contact: addDays(-3), notes: '', customer_type: 'prospect', amway_member: false, created_at: new Date().toISOString() }
     ];
     activities = [
