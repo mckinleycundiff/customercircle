@@ -1,3 +1,6 @@
+-- If the app says it cannot find outreach_protocol on customers, paste this whole
+-- file into the Supabase SQL editor (development project igfzsivcupfcigzrmltw) and
+-- run it, then reload CustomerCircle. Safe to re-run (IF NOT EXISTS).
 -- Per-customer outreach protocols (monthly / quarterly / first-time order)
 alter table public.customers
   add column if not exists outreach_protocol text not null default 'none',
