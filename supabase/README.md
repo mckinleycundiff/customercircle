@@ -8,6 +8,8 @@ Apply [`migrations/20261123120000_customer_outreach_protocols.sql`](migrations/2
 
 Apply [`migrations/20261205120000_customer_type_amway_membership.sql`](migrations/20261205120000_customer_type_amway_membership.sql) for **customer type** (prospect/customer), **Amway member** fields, membership confirmation/snooze, and `created_at` on customers (Home KPIs).
 
+Apply [`migrations/20261205220000_activity_order_fields.sql`](migrations/20261205220000_activity_order_fields.sql) for **order number**, **amount**, and **PV** on `activities` (Uploads → order screenshots). Deploy the `extract-orders` edge function (same `XAI_API_KEY` as interpret / `smooth-function`).
+
 Requires existing `customers`, `activities`, and `find_ibo` setup from your original CustomerCircle schema.
 
 See [`docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md).
