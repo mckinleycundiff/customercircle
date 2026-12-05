@@ -672,6 +672,21 @@ function displayName() {
   const m = currentUser?.user_metadata || {};
   return (m.full_name || m.name || '').trim();
 }
+function timeOfDayGreeting(d) {
+  const h = (d || new Date()).getHours();
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+function homeGreetingText() {
+  const name = displayName();
+  const first = name ? name.split(' ')[0] : '';
+  return first ? timeOfDayGreeting() + ', ' + first : 'Welcome back';
+}
+function paintHomeGreeting() {
+  const greet = document.getElementById('home-greeting');
+  if (greet) greet.textContent = homeGreetingText();
+}
 
 async function signIn() {
   document.getElementById('login-error').textContent = '';
@@ -1099,9 +1114,7 @@ function followUpReminderCardHtml(r) {
     ${actions}</div>`;
 }
 function renderHome() {
-  const name = displayName();
-  const greet = document.getElementById('home-greeting');
-  if (greet) greet.textContent = name ? 'Good morning, ' + name.split(' ')[0] : 'Welcome back';
+  paintHomeGreeting();
   const stats = homeKpiStats();
   const statsEl = document.getElementById('home-kpis');
   if (statsEl) {
@@ -2676,6 +2689,11 @@ function startGuide() {
   paint();
   document.body.appendChild(overlay);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') paintHomeGreeting();
+});
+setInterval(paintHomeGreeting, 60 * 1000);
 
 renderProductTile();
 boot();
