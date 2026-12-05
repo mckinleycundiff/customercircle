@@ -6,7 +6,8 @@ const cors = {
 };
 
 const GROK_MS = 22000;
-const MAX_IMAGE_CHARS = 1_500_000;
+const MAX_IMAGE_CHARS = 400_000;
+const MAX_IMAGE_BYTES = 220_000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -242,34 +243,67 @@ function ordersFromGrok(data: unknown): { orders: Record<string, unknown>[]; raw
   return { orders: sanitizeOrders(orderList(obj)), raw };
 }
 
+function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return 'data:' + mime + ';base64,' + btoa(binary);
+}
+
+async function readImagePayload(req: Request, contentLength: string | null): Promise<{ image: string } | Response> {
+  const contentType = (req.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('image/')) {
+    const buf = new Uint8Array(await req.arrayBuffer());
+    const mime = (contentType.split(';')[0].trim() || 'image/jpeg').replace('image/jpg', 'image/jpeg');
+    console.log('extract-orders image-bytes', { bytes: buf.byteLength, mime, hasKey: !!Deno.env.get('XAI_API_KEY') });
+    if (!/^image\/(jpeg|png|webp)$/i.test(mime) || buf.byteLength < 80) {
+      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+    }
+    if (buf.byteLength > MAX_IMAGE_BYTES) {
+      return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
+    }
+    return { image: bytesToDataUrl(buf, mime) };
+  }
+  let body: { image?: unknown };
+  try {
+    body = await req.json();
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    console.error('extract-orders body parse', detail, { contentLength, contentType });
+    return json({
+      message: 'That photo is too large or was cut off. Try a tighter crop of the list.',
+      code: 'bad_body',
+      detail: detail.slice(0, 180),
+      content_length: contentLength,
+    }, 413);
+  }
+  const image = String(body.image || '');
+  console.log('extract-orders image', { imageChars: image.length, hasKey: !!Deno.env.get('XAI_API_KEY') });
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) || image.length < 80) {
+    return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+  }
+  if (image.length > MAX_IMAGE_CHARS) {
+    return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
+  }
+  return { image };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const contentLength = req.headers.get('content-length');
-  console.log('extract-orders hit', req.method, { contentLength, hasAuth: req.headers.has('Authorization') });
+  console.log('extract-orders hit', req.method, {
+    contentLength,
+    contentType: req.headers.get('content-type'),
+    hasAuth: req.headers.has('Authorization'),
+  });
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
-    let body: { image?: unknown };
-    try {
-      body = await req.json();
-    } catch (e) {
-      const detail = e instanceof Error ? e.message : String(e);
-      console.error('extract-orders body parse', detail, { contentLength });
-      return json({
-        message: 'That photo is too large or was cut off. Try a tighter crop of the list.',
-        code: 'bad_body',
-        detail: detail.slice(0, 180),
-        content_length: contentLength,
-      }, 413);
-    }
-    const image = String(body.image || '');
-    console.log('extract-orders image', { imageChars: image.length, hasKey: !!Deno.env.get('XAI_API_KEY') });
-    if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) || image.length < 80) {
-      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
-    }
-    if (image.length > MAX_IMAGE_CHARS) {
-      return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
-    }
+    const loaded = await readImagePayload(req, contentLength);
+    if (loaded instanceof Response) return loaded;
+    const image = loaded.image;
 
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
     const { data: userData, error: userError } = await admin.auth.getUser(jwt);
