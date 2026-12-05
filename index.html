@@ -322,15 +322,17 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
+// Bump x on each PR. beta 2.0.6 = merged PRs #6–#10 (Home + follow-ons) plus this banner PR.
+const APP_VERSION = 'beta 2.0.6';
 
 function applyEnvironmentChrome() {
+  const ver = document.getElementById('app-version');
+  if (ver) ver.textContent = 'Version ' + APP_VERSION + (IS_DEV ? ' · Dev' : '');
   if (!IS_DEV) return;
   document.body.classList.add('env-dev');
   document.title = 'CustomerCircle (Dev)';
   const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
   if (appTitle) appTitle.setAttribute('content', 'CustomerCircle Dev');
-  const ver = document.getElementById('app-version');
-  if (ver && !ver.textContent.includes('Dev')) ver.textContent += ' · Dev';
   ['header-dev-pill', 'login-dev-pill'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'inline-block';
@@ -345,7 +347,7 @@ function applyEnvironmentChrome() {
     const banner = document.createElement('div');
     banner.id = 'env-banner';
     banner.className = 'env-dev-banner';
-    banner.textContent = 'DEV — Development database (test data OK)';
+    banner.textContent = 'DEV · ' + APP_VERSION + ' — Development database (test data OK)';
     app.insertBefore(banner, app.firstChild);
   }
   const loginNote = document.getElementById('login-env-note');
