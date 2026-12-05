@@ -5,34 +5,8 @@ const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const ORDER_SCHEMA = {
-  type: 'json_schema',
-  name: 'amway_orders',
-  strict: true,
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['orders'],
-    properties: {
-      orders: {
-        type: 'array',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['last_name', 'first_name', 'date', 'order_number', 'amount', 'pv'],
-          properties: {
-            last_name: { type: 'string' },
-            first_name: { type: 'string' },
-            date: { type: 'string' },
-            order_number: { type: 'string' },
-            amount: { anyOf: [{ type: 'number' }, { type: 'null' }] },
-            pv: { anyOf: [{ type: 'number' }, { type: 'null' }] },
-          },
-        },
-      },
-    },
-  },
-};
+const GROK_MS = 22000;
+const MAX_IMAGE_CHARS = 1_500_000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -203,43 +177,62 @@ const INSTRUCTIONS = [
   'Do not invent orders. If none are visible, return {"orders":[]}.',
 ].join('\n');
 
-async function grokResponses(image: string, useSchema: boolean) {
-  const payload: Record<string, unknown> = {
-    model: 'grok-4.7',
-    input: [{
-      role: 'user',
-      content: [
-        { type: 'input_image', image_url: image, detail: 'high' },
-        { type: 'input_text', text: INSTRUCTIONS },
-      ],
-    }],
-  };
-  if (useSchema) payload.text = { format: ORDER_SCHEMA };
-  else payload.text = { format: { type: 'json_object' } };
-  return await fetch('https://api.x.ai/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+type HopFail = { hop: string; status: number; error: string; timedOut?: boolean };
+
+async function snippetFromResponse(res: Response): Promise<string> {
+  const text = await res.text();
+  try {
+    const j = JSON.parse(text);
+    return String(j.error?.message || j.message || text).slice(0, 280);
+  } catch {
+    return text.slice(0, 280);
+  }
 }
 
-async function grokChat(image: string) {
-  const payload = {
-    model: 'grok-4.7',
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image_url', image_url: { url: image, detail: 'high' } },
-        { type: 'text', text: INSTRUCTIONS },
-      ],
-    }],
-    response_format: { type: 'json_object' },
-  };
-  return await fetch('https://api.x.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+async function fetchGrok(hop: string, url: string, payload: unknown): Promise<{ ok: Response } | { fail: HopFail }> {
+  const key = Deno.env.get('XAI_API_KEY') || '';
+  if (!key) {
+    console.error('extract-orders missing XAI_API_KEY');
+    return { fail: { hop, status: 0, error: 'XAI_API_KEY is not set on extract-orders' } };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), GROK_MS);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    if (res.ok) return { ok: res };
+    const error = await snippetFromResponse(res);
+    console.error('extract-orders grok fail', hop, res.status, error);
+    return { fail: { hop, status: res.status, error } };
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message));
+    const error = timedOut ? 'timed out after ' + GROK_MS + 'ms' : (e instanceof Error ? e.message : String(e));
+    console.error('extract-orders grok throw', hop, error);
+    return { fail: { hop, status: 0, error, timedOut } };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function failPayload(fail: HopFail) {
+  const missingKey = fail.status === 401 || fail.status === 403 || /XAI_API_KEY/.test(fail.error);
+  const code = fail.timedOut ? 'timeout' : (missingKey ? 'missing_key' : 'upstream');
+  const message = code === 'timeout'
+    ? 'The order reader timed out. Try a tighter crop of the list.'
+    : code === 'missing_key'
+      ? 'Order reader is not configured. Set XAI_API_KEY on extract-orders.'
+      : 'Could not reach the order reader (Grok HTTP ' + (fail.status || 'error') + ').';
+  return json({
+    message,
+    code,
+    hop: fail.hop,
+    grok_status: fail.status,
+    grok_error: fail.error,
+  }, code === 'missing_key' ? 503 : 502);
 }
 
 function ordersFromGrok(data: unknown): { orders: Record<string, unknown>[]; raw: string } {
@@ -251,9 +244,33 @@ function ordersFromGrok(data: unknown): { orders: Record<string, unknown>[]; raw
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const contentLength = req.headers.get('content-length');
+  console.log('extract-orders hit', req.method, { contentLength, hasAuth: req.headers.has('Authorization') });
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
+    let body: { image?: unknown };
+    try {
+      body = await req.json();
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e);
+      console.error('extract-orders body parse', detail, { contentLength });
+      return json({
+        message: 'That photo is too large or was cut off. Try a tighter crop of the list.',
+        code: 'bad_body',
+        detail: detail.slice(0, 180),
+        content_length: contentLength,
+      }, 413);
+    }
+    const image = String(body.image || '');
+    console.log('extract-orders image', { imageChars: image.length, hasKey: !!Deno.env.get('XAI_API_KEY') });
+    if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) || image.length < 80) {
+      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+    }
+    if (image.length > MAX_IMAGE_CHARS) {
+      return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
+    }
+
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
     const { data: userData, error: userError } = await admin.auth.getUser(jwt);
     if (userError || !userData.user) return json({ message: 'Sign in first.', code: 'auth' }, 401);
@@ -264,32 +281,38 @@ Deno.serve(async (req) => {
     if (calls >= 15) return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
     await admin.from('grok_usage').upsert({ user_id: user.id, day, calls: calls + 1 });
 
-    const body = await req.json();
-    const image = String(body.image || '');
-    if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) || image.length < 80) {
-      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
-    }
-    if (image.length > 6_000_000) {
-      return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
+    if (!Deno.env.get('XAI_API_KEY')) {
+      return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
 
-    let res = await grokResponses(image, true);
-    if (res.status === 400) res = await grokResponses(image, false);
-    if (!res.ok) {
-      res = await grokChat(image);
+    let result = await fetchGrok('chat', 'https://api.x.ai/v1/chat/completions', {
+      model: 'grok-4.7',
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: image, detail: 'auto' } },
+          { type: 'text', text: INSTRUCTIONS },
+        ],
+      }],
+      response_format: { type: 'json_object' },
+    });
+    if ('fail' in result && result.fail.status === 400) {
+      result = await fetchGrok('responses', 'https://api.x.ai/v1/responses', {
+        model: 'grok-4.7',
+        input: [{
+          role: 'user',
+          content: [
+            { type: 'input_image', image_url: image, detail: 'auto' },
+            { type: 'input_text', text: INSTRUCTIONS },
+          ],
+        }],
+        text: { format: { type: 'json_object' } },
+      });
     }
-    if (!res.ok) {
-      return json({ message: 'Could not reach the order reader. Try again in a moment.', code: 'upstream' }, 502);
-    }
-    let data = await res.json();
-    let extracted = ordersFromGrok(data);
-    if (!extracted.orders.length && !extracted.raw.trim()) {
-      const retry = await grokChat(image);
-      if (retry.ok) {
-        data = await retry.json();
-        extracted = ordersFromGrok(data);
-      }
-    }
+    if ('fail' in result) return failPayload(result.fail);
+
+    const data = await result.ok.json();
+    const extracted = ordersFromGrok(data);
     if (!extracted.raw.trim() && !extracted.orders.length) {
       return json({
         orders: [],
@@ -305,7 +328,14 @@ Deno.serve(async (req) => {
       }, 200);
     }
     return json({ orders: extracted.orders, code: extracted.orders.length ? 'ok' : 'empty' });
-  } catch (_err) {
-    return json({ message: 'Could not read that screenshot. Try again in a moment.', code: 'error' }, 500);
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error('extract-orders throw', detail);
+    if (timedOut) return failPayload({ hop: 'handler', status: 0, error: detail, timedOut: true });
+    if (detail === 'No server key') {
+      return json({ message: 'Order reader is missing the Supabase service key.', code: 'server_key' }, 500);
+    }
+    return json({ message: 'Could not read that screenshot. Try again in a moment.', code: 'error', detail: detail.slice(0, 180) }, 500);
   }
 });

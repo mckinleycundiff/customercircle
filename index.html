@@ -2213,7 +2213,7 @@ function compressOrderPhoto(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const max = 1600;
+      const max = 1024;
       let w = img.width, h = img.height;
       if (Math.max(w, h) > max) {
         const scale = max / Math.max(w, h);
@@ -2225,11 +2225,15 @@ function compressOrderPhoto(file) {
       canvas.height = h;
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
       URL.revokeObjectURL(url);
-      let quality = 0.82;
+      let quality = 0.68;
       let data = canvas.toDataURL('image/jpeg', quality);
-      while (data.length > 4_500_000 && quality > 0.45) {
-        quality -= 0.12;
+      while (data.length > 800_000 && quality > 0.4) {
+        quality -= 0.08;
         data = canvas.toDataURL('image/jpeg', quality);
+      }
+      if (data.length > 800_000) {
+        reject(new Error('That photo is too large. Crop to the order list and try again.'));
+        return;
       }
       resolve(data);
     };
@@ -2267,7 +2271,13 @@ async function extractOrdersFromPhoto(image) {
       const body = await error.context.json();
       if (body && body.message) message = body.message;
       if (body && body.code) code = body.code;
-    } catch (e) {}
+    } catch (e) {
+      const status = error.context && error.context.status;
+      if (status === 502 || status === 413) {
+        message = 'The order reader did not start. Crop to the order list and try again.';
+        code = 'gateway';
+      }
+    }
     const err = new Error(message);
     err.code = code;
     throw err;
