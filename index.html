@@ -49,8 +49,14 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-kpi-tile-top { display:flex; align-items:flex-start; justify-content:center; gap:2px; }
 .home-kpi-tile strong { font-size:1.05rem; line-height:1.1; color:var(--accent); }
 .home-kpi-tile .kpi-label { display:block; font-size:.62rem; color:var(--dim); line-height:1.2; margin-top:2px; }
-.home-kpi-info { flex-shrink:0; width:18px; height:18px; padding:0; margin:-2px 0 0; border:none; background:none; color:#8e8e93; font-size:.72rem; font-weight:700; line-height:18px; cursor:pointer; border-radius:50%; }
+.home-kpi-info { flex-shrink:0; width:22px; height:22px; padding:0; margin:-2px 0 0; border:none; background:none; color:#8e8e93; font-size:.72rem; font-weight:700; line-height:22px; cursor:pointer; border-radius:50%; touch-action:manipulation; }
 .home-kpi-info:hover, .home-kpi-info:focus { color:var(--accent); outline:none; }
+.home-kpi-info[aria-expanded="true"] { color:var(--accent); background:#e8ecf7; }
+#kpi-tip-popover { position:fixed; z-index:150; display:none; max-width:min(280px,calc(100vw - 24px)); padding:10px 12px; background:#2c2c2c; color:#fff; font-size:.8rem; line-height:1.45; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.22); pointer-events:auto; text-align:left; }
+#kpi-tip-popover.show { display:block; }
+#kpi-tip-popover::before { content:''; position:absolute; left:50%; transform:translateX(-50%); border:7px solid transparent; }
+#kpi-tip-popover.tip-below::before { top:-14px; border-bottom-color:#2c2c2c; }
+#kpi-tip-popover.tip-above::before { bottom:-14px; border-top-color:#2c2c2c; }
 .notify-modal.show { display:flex; }
 .notify-modal .modal-content { max-width:480px; margin:0 auto 0; border-radius:24px 24px 0 0; }
 @media (min-width:900px) {
@@ -295,6 +301,7 @@ body.in #app { display:flex; }
 
 <div id="modal" class="modal" onclick="if(event.target.id==='modal')closeModal()"><div class="modal-content" id="modal-content"></div></div>
 <div id="notify-modal" class="modal notify-modal" aria-live="polite"></div>
+<div id="kpi-tip-popover" role="tooltip" aria-hidden="true"></div>
 
 <script>
 const CC = window.CC_CONFIG || {};
@@ -441,6 +448,7 @@ function bindChrome() {
     btn.addEventListener('click', () => showView(btn.getAttribute('for').replace('tab-', '')));
   });
   const quick = document.getElementById('quick-actions');
+  bindHomeKpiTips();
   if (quick && !quick.dataset.bound) {
     quick.dataset.bound = '1';
     quick.onclick = e => {
@@ -775,7 +783,77 @@ function hasCommunicationOnOrAfter(customerId, sinceDate) {
   return !!(c && c.last_contact && c.last_contact >= sinceDate);
 }
 function homeKpiTile(value, label, tip) {
-  return `<div class="home-kpi-tile"><div class="home-kpi-tile-top"><strong>${value}</strong><button type="button" class="home-kpi-info" title="${escAttr(tip)}" aria-label="${escAttr(label + ': ' + tip)}">ⓘ</button></div><span class="kpi-label">${esc(label)}</span></div>`;
+  return `<div class="home-kpi-tile"><div class="home-kpi-tile-top"><strong>${value}</strong><button type="button" class="home-kpi-info" data-kpi-tip="${escAttr(tip)}" aria-expanded="false" aria-label="Info: ${escAttr(label)}">ⓘ</button></div><span class="kpi-label">${esc(label)}</span></div>`;
+}
+function closeKpiTip() {
+  const pop = document.getElementById('kpi-tip-popover');
+  if (!pop) return;
+  pop.classList.remove('show', 'tip-below', 'tip-above');
+  pop.setAttribute('aria-hidden', 'true');
+  pop.textContent = '';
+  document.querySelectorAll('.home-kpi-info[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (window._kpiTipDismiss) {
+    document.removeEventListener('click', window._kpiTipDismiss, true);
+    document.removeEventListener('touchstart', window._kpiTipDismiss, true);
+    window._kpiTipDismiss = null;
+  }
+}
+function openKpiTip(btn) {
+  const tip = btn.getAttribute('data-kpi-tip');
+  if (!tip) return;
+  const pop = document.getElementById('kpi-tip-popover');
+  const same = btn.getAttribute('aria-expanded') === 'true';
+  closeKpiTip();
+  if (same) return;
+  btn.setAttribute('aria-expanded', 'true');
+  pop.textContent = tip;
+  pop.setAttribute('aria-hidden', 'false');
+  pop.classList.add('show', 'tip-below');
+  pop.style.left = '-9999px';
+  pop.style.top = '0';
+  const r = btn.getBoundingClientRect();
+  const margin = 12;
+  const popW = pop.offsetWidth;
+  const popH = pop.offsetHeight;
+  let left = r.left + r.width / 2 - popW / 2;
+  left = Math.max(margin, Math.min(window.innerWidth - popW - margin, left));
+  let top = r.bottom + 8;
+  let above = false;
+  if (top + popH > window.innerHeight - margin) {
+    top = r.top - popH - 8;
+    above = true;
+    pop.classList.remove('tip-below');
+    pop.classList.add('tip-above');
+  }
+  pop.style.left = left + 'px';
+  pop.style.top = Math.max(margin, top) + 'px';
+  window._kpiTipDismiss = (e) => {
+    if (e.target.closest('.home-kpi-info') || e.target.closest('#kpi-tip-popover')) return;
+    closeKpiTip();
+  };
+  setTimeout(() => {
+    document.addEventListener('click', window._kpiTipDismiss, true);
+    document.addEventListener('touchstart', window._kpiTipDismiss, true);
+  }, 0);
+}
+function bindHomeKpiTips() {
+  const root = document.getElementById('home-kpis');
+  if (!root || root.dataset.kpiTipsBound) return;
+  root.dataset.kpiTipsBound = '1';
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('.home-kpi-info');
+    if (!btn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    openKpiTip(btn);
+  });
+  root.addEventListener('touchend', (e) => {
+    const btn = e.target.closest('.home-kpi-info');
+    if (!btn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    openKpiTip(btn);
+  }, { passive: false });
 }
 function membershipAnchorDay(startStr) {
   if (!startStr) return 1;
