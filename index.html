@@ -322,8 +322,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.9 = skip missing customer columns on save (2.0.8 already used by JSON order-photo POST).
-const APP_VERSION = 'beta 2.0.9';
+// Bump x on each PR. beta 2.0.10 = show extract-orders body.message; signed-in Grok vision.
+const APP_VERSION = 'beta 2.0.10';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -2315,6 +2315,14 @@ function compressOrderPhoto(file) {
     img.src = url;
   });
 }
+function dataUrlToJpegBlob(dataUrl) {
+  const comma = dataUrl.indexOf(',');
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/jpeg' });
+}
 function formatExtractError(body, fallback) {
   const message = (body && (body.message || body.error)) || fallback;
   const bits = [];
@@ -2322,32 +2330,8 @@ function formatExtractError(body, fallback) {
   if (body && body.hop) bits.push(body.hop);
   if (body && body.grok_status) bits.push('http ' + body.grok_status);
   if (body && body.grok_error) bits.push(String(body.grok_error).slice(0, 80));
+  if (body && body.detail) bits.push(String(body.detail).slice(0, 120));
   return bits.length ? message + ' (' + bits.join(' · ') + ')' : message;
-}
-async function functionErrorBody(data, error) {
-  if (data && typeof data === 'object' && (data.message || data.code || data.orders)) return data;
-  const ctx = error && error.context;
-  if (!ctx) return {};
-  const parseText = (text) => {
-    if (!text) return {};
-    try { return JSON.parse(text); } catch (e) { return { message: String(text).slice(0, 280) }; }
-  };
-  try {
-    if (typeof ctx.clone === 'function') {
-      const parsed = parseText(await ctx.clone().text());
-      if (parsed.message || parsed.code) return parsed;
-    }
-  } catch (e) {}
-  try {
-    if (typeof ctx.json === 'function') {
-      const parsed = await ctx.json();
-      if (parsed && typeof parsed === 'object') return parsed;
-    }
-  } catch (e) {}
-  try {
-    if (typeof ctx.text === 'function') return parseText(await ctx.text());
-  } catch (e) {}
-  return {};
 }
 function buildOrderReviewRows(orders) {
   const seen = existingOrderNumbers();
@@ -2371,22 +2355,80 @@ function buildOrderReviewRows(orders) {
   });
 }
 async function extractOrdersFromPhoto(image) {
-  const { data, error } = await sb.functions.invoke('extract-orders', { body: { image } });
-  if (error) {
-    const body = await functionErrorBody(data, error);
-    const status = error.context && error.context.status;
-    const gateway = status === 502 || status === 413 || status === 546;
-    const fallback = gateway
-      ? 'The order reader did not start. Crop tighter — the photo may still be too large.'
-      : 'Could not reach the order reader. Try again in a moment.';
-    const err = new Error(formatExtractError(body, fallback));
-    err.code = body.code || (gateway ? 'gateway' : 'api');
+  if (MOCK_PREVIEW) {
+    return { orders: previewExtractedOrders(), code: 'ok', message: '' };
+  }
+  let session = null;
+  try {
+    const first = await sb.auth.getSession();
+    session = first.data && first.data.session;
+    if (!session || !session.access_token) {
+      const refreshed = await sb.auth.refreshSession();
+      session = refreshed.data && refreshed.data.session;
+    }
+  } catch (e) {}
+  if (!session || !session.access_token) {
+    const err = new Error('Sign in first. The order reader did not get your session.');
+    err.code = 'auth';
     throw err;
   }
+  const uid = session.user && session.user.id;
+  if (!uid) {
+    const err = new Error('Sign in first. The order reader did not get your session.');
+    err.code = 'auth';
+    throw err;
+  }
+  const path = uid + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+  const blob = dataUrlToJpegBlob(image);
+  const up = await sb.storage.from('order-screenshots').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (up.error) {
+    const err = new Error(up.error.message || 'Could not store that screenshot. Apply the order-screenshots storage migration.');
+    err.code = 'storage';
+    throw err;
+  }
+  let res;
+  try {
+    res = await fetch(String(SUPABASE_URL).replace(/\/$/, '') + '/functions/v1/extract-orders', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + session.access_token,
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ path })
+    });
+  } catch (e) {
+    try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
+    const err = new Error('Could not reach the order reader. Try again in a moment.');
+    err.code = 'network';
+    throw err;
+  }
+  const text = await res.text();
+  let body = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch (e) {
+    body = { message: String(text).slice(0, 280), code: 'bad_json' };
+  }
+  if (!res.ok) {
+    const gateway = res.status === 502 || res.status === 413 || res.status === 546;
+    const fallback = res.status === 401
+      ? 'Sign in first.'
+      : gateway
+        ? 'The order reader did not start. Crop tighter — the photo may still be too large.'
+        : 'Could not reach the order reader. Try again in a moment.';
+    const err = new Error(formatExtractError(body, fallback));
+    err.code = body.code || (gateway ? 'gateway' : (res.status === 401 ? 'auth' : 'api'));
+    throw err;
+  }
+  if (body.code && body.code !== 'ok' && body.code !== 'empty' && body.message) {
+    return { orders: body.orders || [], code: body.code, message: body.message, detail: body.detail || '' };
+  }
   return {
-    orders: (data && data.orders) || [],
-    code: (data && data.code) || '',
-    message: (data && data.message) || ''
+    orders: (body && body.orders) || [],
+    code: (body && body.code) || '',
+    message: (body && body.message) || '',
+    detail: (body && body.detail) || ''
   };
 }
 function resetOrderImport() {
