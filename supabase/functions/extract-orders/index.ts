@@ -254,7 +254,9 @@ function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
   return 'data:' + mime + ';base64,' + btoa(binary);
 }
 
-async function readImagePayload(req: Request, contentLength: string | null): Promise<{ image: string } | Response> {
+type ExtractIn = { image?: string; path?: string };
+
+async function parseExtractBody(req: Request, contentLength: string | null): Promise<ExtractIn | Response> {
   const contentType = (req.headers.get('content-type') || '').toLowerCase();
   if (contentType.includes('image/')) {
     const buf = new Uint8Array(await req.arrayBuffer());
@@ -268,7 +270,7 @@ async function readImagePayload(req: Request, contentLength: string | null): Pro
     }
     return { image: bytesToDataUrl(buf, mime) };
   }
-  let body: { image?: unknown };
+  let body: { image?: unknown; path?: unknown };
   try {
     body = await req.json();
   } catch (e) {
@@ -280,6 +282,14 @@ async function readImagePayload(req: Request, contentLength: string | null): Pro
       detail: detail.slice(0, 180),
       content_length: contentLength,
     }, 413);
+  }
+  const path = String(body.path || '').replace(/^\/+/, '');
+  if (path) {
+    if (!/^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i.test(path)) {
+      return json({ message: 'Invalid screenshot path.', code: 'bad_path' }, 400);
+    }
+    console.log('extract-orders path', { path, hasKey: !!Deno.env.get('XAI_API_KEY') });
+    return { path };
   }
   const image = String(body.image || '');
   console.log('extract-orders image', { imageChars: image.length, hasKey: !!Deno.env.get('XAI_API_KEY') });
@@ -303,9 +313,8 @@ Deno.serve(async (req) => {
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
-    const loaded = await readImagePayload(req, contentLength);
+    const loaded = await parseExtractBody(req, contentLength);
     if (loaded instanceof Response) return loaded;
-    const image = loaded.image;
 
     const looksLikeUserJwt = jwt.split('.').length === 3 && !/^sb_/i.test(jwt);
     console.log('extract-orders auth', { jwtLen: jwt.length, looksLikeUserJwt, hasKey: !!Deno.env.get('XAI_API_KEY') });
@@ -325,6 +334,32 @@ Deno.serve(async (req) => {
       }, 401);
     }
     const user = userData.user;
+    let image = loaded.image || '';
+    if (loaded.path) {
+      if (!loaded.path.startsWith(user.id + '/')) {
+        return json({ message: 'That screenshot is not yours.', code: 'auth' }, 403);
+      }
+      const { data: file, error: dlErr } = await admin.storage.from('order-screenshots').download(loaded.path);
+      if (dlErr || !file) {
+        console.error('extract-orders storage download', dlErr?.message);
+        return json({
+          message: 'Could not read the stored screenshot. Apply the order-screenshots storage migration.',
+          code: 'storage',
+          detail: (dlErr && dlErr.message) || 'empty file',
+          orders: [],
+        }, 200);
+      }
+      const buf = new Uint8Array(await file.arrayBuffer());
+      if (buf.byteLength < 80 || buf.byteLength > MAX_IMAGE_BYTES) {
+        return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
+      }
+      image = bytesToDataUrl(buf, 'image/jpeg');
+      console.log('extract-orders stored-image', { bytes: buf.byteLength, path: loaded.path });
+      admin.storage.from('order-screenshots').remove([loaded.path]).catch(() => {});
+    }
+    if (!image) {
+      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+    }
     const day = new Date().toISOString().slice(0, 10);
     try {
       const { data: row, error: usageErr } = await admin.from('grok_usage').select('calls').eq('user_id', user.id).eq('day', day).maybeSingle();

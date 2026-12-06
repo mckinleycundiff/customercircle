@@ -8,7 +8,7 @@ Apply [`migrations/20261123120000_customer_outreach_protocols.sql`](migrations/2
 
 Apply [`migrations/20261205120000_customer_type_amway_membership.sql`](migrations/20261205120000_customer_type_amway_membership.sql) for **customer type** (prospect/customer), **Amway member** fields, membership confirmation/snooze, and `created_at` on customers (Home KPIs).
 
-Apply [`migrations/20261205220000_activity_order_fields.sql`](migrations/20261205220000_activity_order_fields.sql) for **order number**, **amount**, and **PV** on `activities` (Uploads → order screenshots). Deploy (and **redeploy after extract-orders changes**) the `extract-orders` edge function (same `XAI_API_KEY` as interpret / `smooth-function`). The app POSTs JSON `{ image }` with the signed-in user's JWT (not `functions.invoke`). Confirm `XAI_API_KEY` after redeploy.
+Apply [`migrations/20261205220000_activity_order_fields.sql`](migrations/20261205220000_activity_order_fields.sql) for **order number**, **amount**, and **PV** on `activities` (Uploads → order screenshots). Apply [`migrations/20261206010000_order_screenshots_bucket.sql`](migrations/20261206010000_order_screenshots_bucket.sql) for the private `order-screenshots` bucket. Deploy (and **redeploy after extract-orders changes**) the `extract-orders` edge function (same `XAI_API_KEY` as interpret / `smooth-function`). The app uploads a JPEG to Storage, then POSTs tiny JSON `{ path }` with the signed-in user's JWT. Confirm `XAI_API_KEY` after redeploy.
 
 Requires existing `customers`, `activities`, and `find_ibo` setup from your original CustomerCircle schema.
 

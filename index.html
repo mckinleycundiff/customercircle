@@ -2315,6 +2315,14 @@ function compressOrderPhoto(file) {
     img.src = url;
   });
 }
+function dataUrlToJpegBlob(dataUrl) {
+  const comma = dataUrl.indexOf(',');
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/jpeg' });
+}
 function formatExtractError(body, fallback) {
   const message = (body && (body.message || body.error)) || fallback;
   const bits = [];
@@ -2347,6 +2355,9 @@ function buildOrderReviewRows(orders) {
   });
 }
 async function extractOrdersFromPhoto(image) {
+  if (MOCK_PREVIEW) {
+    return { orders: previewExtractedOrders(), code: 'ok', message: '' };
+  }
   let session = null;
   try {
     const first = await sb.auth.getSession();
@@ -2361,6 +2372,20 @@ async function extractOrdersFromPhoto(image) {
     err.code = 'auth';
     throw err;
   }
+  const uid = session.user && session.user.id;
+  if (!uid) {
+    const err = new Error('Sign in first. The order reader did not get your session.');
+    err.code = 'auth';
+    throw err;
+  }
+  const path = uid + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+  const blob = dataUrlToJpegBlob(image);
+  const up = await sb.storage.from('order-screenshots').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (up.error) {
+    const err = new Error(up.error.message || 'Could not store that screenshot. Apply the order-screenshots storage migration.');
+    err.code = 'storage';
+    throw err;
+  }
   let res;
   try {
     res = await fetch(String(SUPABASE_URL).replace(/\/$/, '') + '/functions/v1/extract-orders', {
@@ -2370,9 +2395,10 @@ async function extractOrdersFromPhoto(image) {
         apikey: SUPABASE_ANON_KEY,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ image })
+      body: JSON.stringify({ path })
     });
   } catch (e) {
+    try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
     const err = new Error('Could not reach the order reader. Try again in a moment.');
     err.code = 'network';
     throw err;
