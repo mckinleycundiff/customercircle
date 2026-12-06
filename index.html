@@ -322,8 +322,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.10 = show extract-orders body.message; signed-in Grok vision.
-const APP_VERSION = 'beta 2.0.10';
+// Bump x on each PR. beta 2.0.11 = extract-orders path 400 codes + redeploy hint.
+const APP_VERSION = 'beta 2.0.11';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -2323,15 +2323,18 @@ function dataUrlToJpegBlob(dataUrl) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: 'image/jpeg' });
 }
-function formatExtractError(body, fallback) {
+function formatExtractError(body, fallback, httpStatus) {
+  const code = body && body.code;
   const message = (body && (body.message || body.error)) || fallback;
   const bits = [];
-  if (body && body.code) bits.push(body.code);
   if (body && body.hop) bits.push(body.hop);
   if (body && body.grok_status) bits.push('http ' + body.grok_status);
   if (body && body.grok_error) bits.push(String(body.grok_error).slice(0, 80));
   if (body && body.detail) bits.push(String(body.detail).slice(0, 120));
-  return bits.length ? message + ' (' + bits.join(' · ') + ')' : message;
+  const tail = bits.length ? ' (' + bits.join(' · ') + ')' : '';
+  if (httpStatus === 400 && code) return '[' + code + '] ' + message + tail;
+  if (code) return message + ' (' + [code].concat(bits).join(' · ') + ')';
+  return message + tail;
 }
 function buildOrderReviewRows(orders) {
   const seen = existingOrderNumbers();
@@ -2411,16 +2414,23 @@ async function extractOrdersFromPhoto(image) {
     body = { message: String(text).slice(0, 280), code: 'bad_json' };
   }
   if (!res.ok) {
+    try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
     const gateway = res.status === 502 || res.status === 413 || res.status === 546;
-    const fallback = res.status === 401
+    let fallback = res.status === 401
       ? 'Sign in first.'
       : gateway
         ? 'The order reader did not start. Crop tighter — the photo may still be too large.'
         : 'Could not reach the order reader. Try again in a moment.';
-    const err = new Error(formatExtractError(body, fallback));
+    if (res.status === 400 && body.code === 'bad_image' && String(body.detail || '').includes('path')) {
+      fallback = 'The order reader is outdated: it ignored your Storage path. Redeploy extract-orders on DEV (storage-path build).';
+    } else if (res.status === 400 && body.code === 'bad_path') {
+      fallback = body.message || 'Invalid screenshot path.';
+    }
+    const err = new Error(formatExtractError(body, fallback, res.status));
     err.code = body.code || (gateway ? 'gateway' : (res.status === 401 ? 'auth' : 'api'));
     throw err;
   }
+  try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
   if (body.code && body.code !== 'ok' && body.code !== 'empty' && body.message) {
     return { orders: body.orders || [], code: body.code, message: body.message, detail: body.detail || '' };
   }

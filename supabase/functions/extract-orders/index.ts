@@ -9,6 +9,8 @@ const cors = {
 const GROK_MS = 35000;
 const MAX_IMAGE_CHARS = 250_000;
 const MAX_IMAGE_BYTES = 180_000;
+const EXTRACT_ORDERS_BUILD = 'storage-path-v2';
+const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -283,18 +285,47 @@ async function parseExtractBody(req: Request, contentLength: string | null): Pro
       content_length: contentLength,
     }, 413);
   }
-  const path = String(body.path || '').replace(/^\/+/, '');
-  if (path) {
-    if (!/^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i.test(path)) {
-      return json({ message: 'Invalid screenshot path.', code: 'bad_path' }, 400);
-    }
-    console.log('extract-orders path', { path, hasKey: !!Deno.env.get('XAI_API_KEY') });
-    return { path };
-  }
+  const bodyKeys = Object.keys(body);
+  const pathRaw = body.path != null ? String(body.path).replace(/^\/+/, '').trim() : '';
   const image = String(body.image || '');
-  console.log('extract-orders image', { imageChars: image.length, hasKey: !!Deno.env.get('XAI_API_KEY') });
+  console.log('extract-orders body keys', {
+    build: EXTRACT_ORDERS_BUILD,
+    keys: bodyKeys,
+    pathLen: pathRaw.length,
+    imageChars: image.length,
+    hasKey: !!Deno.env.get('XAI_API_KEY'),
+  });
+  if (pathRaw) {
+    if (!PATH_RE.test(pathRaw)) {
+      return json({
+        message: 'Invalid screenshot path.',
+        code: 'bad_path',
+        detail: pathRaw.slice(0, 120),
+      }, 400);
+    }
+    return { path: pathRaw };
+  }
+  if (bodyKeys.length === 1 && bodyKeys[0] === 'path') {
+    return json({
+      message: 'Missing screenshot path. Upload the photo again.',
+      code: 'bad_path',
+      detail: 'path was empty',
+    }, 400);
+  }
+  if (!image && bodyKeys.includes('path')) {
+    return json({
+      message: 'Missing or invalid screenshot path.',
+      code: 'bad_path',
+      detail: 'path field present but not usable',
+    }, 400);
+  }
+  console.log('extract-orders image', { imageChars: image.length });
   if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image) || image.length < 80) {
-    return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+    return json({
+      message: 'Send a screenshot of the Amway order list.',
+      code: 'bad_image',
+      detail: 'keys=' + bodyKeys.join(',') + '; need image data URL or path',
+    }, 400);
   }
   if (image.length > MAX_IMAGE_CHARS) {
     return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
@@ -306,6 +337,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const contentLength = req.headers.get('content-length');
   console.log('extract-orders hit', req.method, {
+    build: EXTRACT_ORDERS_BUILD,
     contentLength,
     contentType: req.headers.get('content-type'),
     hasAuth: req.headers.has('Authorization'),
@@ -350,7 +382,15 @@ Deno.serve(async (req) => {
         }, 200);
       }
       const buf = new Uint8Array(await file.arrayBuffer());
-      if (buf.byteLength < 80 || buf.byteLength > MAX_IMAGE_BYTES) {
+      if (buf.byteLength < 80) {
+        return json({
+          message: 'Stored screenshot was empty or unreadable.',
+          code: 'storage_empty',
+          detail: loaded.path,
+          orders: [],
+        }, 200);
+      }
+      if (buf.byteLength > MAX_IMAGE_BYTES) {
         return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
       }
       image = bytesToDataUrl(buf, 'image/jpeg');
@@ -358,7 +398,14 @@ Deno.serve(async (req) => {
       admin.storage.from('order-screenshots').remove([loaded.path]).catch(() => {});
     }
     if (!image) {
-      return json({ message: 'Send a screenshot of the Amway order list.', code: 'bad_image' }, 400);
+      return json({
+        message: loaded.path
+          ? 'Could not build an image from the stored screenshot.'
+          : 'Send a screenshot of the Amway order list.',
+        code: loaded.path ? 'storage_decode' : 'bad_image',
+        detail: loaded.path || 'no image after load',
+        orders: [],
+      }, loaded.path ? 200 : 400);
     }
     const day = new Date().toISOString().slice(0, 10);
     try {
