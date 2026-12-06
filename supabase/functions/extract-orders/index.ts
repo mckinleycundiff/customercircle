@@ -3,11 +3,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
 const GROK_MS = 22000;
-const MAX_IMAGE_CHARS = 400_000;
-const MAX_IMAGE_BYTES = 220_000;
+const MAX_IMAGE_CHARS = 250_000;
+const MAX_IMAGE_BYTES = 180_000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -233,7 +234,8 @@ function failPayload(fail: HopFail) {
     hop: fail.hop,
     grok_status: fail.status,
     grok_error: fail.error,
-  }, code === 'missing_key' ? 503 : 502);
+    orders: [],
+  }, 200);
 }
 
 function ordersFromGrok(data: unknown): { orders: Record<string, unknown>[]; raw: string } {
