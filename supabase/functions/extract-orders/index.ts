@@ -6,7 +6,7 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const GROK_MS = 22000;
+const GROK_MS = 35000;
 const MAX_IMAGE_CHARS = 250_000;
 const MAX_IMAGE_BYTES = 180_000;
 
@@ -307,42 +307,63 @@ Deno.serve(async (req) => {
     if (loaded instanceof Response) return loaded;
     const image = loaded.image;
 
+    const looksLikeUserJwt = jwt.split('.').length === 3 && !/^sb_/i.test(jwt);
+    console.log('extract-orders auth', { jwtLen: jwt.length, looksLikeUserJwt, hasKey: !!Deno.env.get('XAI_API_KEY') });
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
-    const { data: userData, error: userError } = await admin.auth.getUser(jwt);
-    if (userError || !userData.user) return json({ message: 'Sign in first.', code: 'auth' }, 401);
+    const { data: userData, error: userError } = looksLikeUserJwt
+      ? await admin.auth.getUser(jwt)
+      : { data: { user: null }, error: { message: jwt ? 'Authorization was an API key, not a user session' : 'No Authorization bearer token' } };
+    if (userError || !userData.user) {
+      const detail = (userError && 'message' in userError ? String(userError.message) : 'no user').slice(0, 180);
+      console.error('extract-orders auth fail', detail, { jwtLen: jwt.length });
+      return json({
+        message: looksLikeUserJwt
+          ? 'Sign in first. Session could not be verified.'
+          : 'Sign in first. The order reader did not get your session.',
+        code: 'auth',
+        detail,
+      }, 401);
+    }
     const user = userData.user;
     const day = new Date().toISOString().slice(0, 10);
-    const { data: row } = await admin.from('grok_usage').select('calls').eq('user_id', user.id).eq('day', day).maybeSingle();
-    const calls = row?.calls || 0;
-    if (calls >= 15) return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
-    await admin.from('grok_usage').upsert({ user_id: user.id, day, calls: calls + 1 });
+    try {
+      const { data: row, error: usageErr } = await admin.from('grok_usage').select('calls').eq('user_id', user.id).eq('day', day).maybeSingle();
+      if (usageErr) console.error('extract-orders usage select', usageErr.message);
+      const calls = row?.calls || 0;
+      if (calls >= 15) return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
+      const { error: upErr } = await admin.from('grok_usage').upsert({ user_id: user.id, day, calls: calls + 1 });
+      if (upErr) console.error('extract-orders usage upsert', upErr.message);
+    } catch (e) {
+      console.error('extract-orders usage throw', e instanceof Error ? e.message : String(e));
+    }
 
     if (!Deno.env.get('XAI_API_KEY')) {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
 
-    let result = await fetchGrok('chat', 'https://api.x.ai/v1/chat/completions', {
+    let result = await fetchGrok('responses', 'https://api.x.ai/v1/responses', {
       model: 'grok-4.7',
-      messages: [{
+      input: [{
         role: 'user',
         content: [
-          { type: 'image_url', image_url: { url: image, detail: 'auto' } },
-          { type: 'text', text: INSTRUCTIONS },
+          { type: 'input_image', image_url: image, detail: 'low' },
+          { type: 'input_text', text: INSTRUCTIONS },
         ],
       }],
-      response_format: { type: 'json_object' },
+      text: { format: { type: 'json_object' } },
+      reasoning: { effort: 'low' },
     });
     if ('fail' in result && result.fail.status === 400) {
-      result = await fetchGrok('responses', 'https://api.x.ai/v1/responses', {
+      result = await fetchGrok('chat', 'https://api.x.ai/v1/chat/completions', {
         model: 'grok-4.7',
-        input: [{
+        messages: [{
           role: 'user',
           content: [
-            { type: 'input_image', image_url: image, detail: 'auto' },
-            { type: 'input_text', text: INSTRUCTIONS },
+            { type: 'image_url', image_url: { url: image, detail: 'low' } },
+            { type: 'text', text: INSTRUCTIONS },
           ],
         }],
-        text: { format: { type: 'json_object' } },
+        response_format: { type: 'json_object' },
       });
     }
     if ('fail' in result) return failPayload(result.fail);
@@ -370,8 +391,13 @@ Deno.serve(async (req) => {
     console.error('extract-orders throw', detail);
     if (timedOut) return failPayload({ hop: 'handler', status: 0, error: detail, timedOut: true });
     if (detail === 'No server key') {
-      return json({ message: 'Order reader is missing the Supabase service key.', code: 'server_key' }, 500);
+      return json({ message: 'Order reader is missing the Supabase service key.', code: 'server_key', orders: [] }, 200);
     }
-    return json({ message: 'Could not read that screenshot. Try again in a moment.', code: 'error', detail: detail.slice(0, 180) }, 500);
+    return json({
+      message: 'Could not read that screenshot. ' + detail.slice(0, 180),
+      code: 'error',
+      detail: detail.slice(0, 180),
+      orders: [],
+    }, 200);
   }
 });
