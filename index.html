@@ -322,8 +322,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.8 = JSON order-photo POST (blob 502) + show extract-orders error body.
-const APP_VERSION = 'beta 2.0.8';
+// Bump x on each PR. beta 2.0.9 = skip missing customer columns on save (2.0.8 already used by JSON order-photo POST).
+const APP_VERSION = 'beta 2.0.9';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -455,6 +455,71 @@ let pending = null;
 let quickOpen = true;
 let chatUiCleared = false;
 let pendingReminderDoneId = null;
+const SCHEMA_CACHE_COL = /Could not find the '([^']+)' column of '([^']+)'/i;
+const tableColumns = { customers: null, activities: null, reminders: null };
+const missingColumns = { customers: new Set(), activities: new Set(), reminders: new Set() };
+const OUTREACH_SQL_HINT = 'Run supabase/migrations/20261123120000_customer_outreach_protocols.sql in the Supabase SQL editor, then reload.';
+const ORDER_FIELDS_SQL_HINT = 'Run supabase/migrations/20261205220000_activity_order_fields.sql in the Supabase SQL editor, then reload.';
+
+function rememberTableColumns(table, rows) {
+  if (!tableColumns[table] && rows && rows[0]) tableColumns[table] = new Set(Object.keys(rows[0]));
+}
+function dropColumn(table, col) {
+  if (!missingColumns[table]) missingColumns[table] = new Set();
+  missingColumns[table].add(col);
+  if (tableColumns[table]) tableColumns[table].delete(col);
+}
+function hasColumn(table, col) {
+  if (missingColumns[table] && missingColumns[table].has(col)) return false;
+  const set = tableColumns[table];
+  if (!set) return true;
+  return set.has(col);
+}
+function pickColumns(table, patch) {
+  const out = {};
+  Object.keys(patch).forEach(k => { if (hasColumn(table, k)) out[k] = patch[k]; });
+  return out;
+}
+function schemaCacheMiss(message) {
+  const m = String(message || '').match(SCHEMA_CACHE_COL);
+  return m ? { column: m[1], table: m[2] } : null;
+}
+function sqlHintForColumn(table, column) {
+  if (table === 'customers' && /^(outreach_protocol|protocol_anchor|protocol_meta)$/.test(column)) return OUTREACH_SQL_HINT;
+  if (table === 'reminders' && /^(source|protocol_step)$/.test(column)) return OUTREACH_SQL_HINT;
+  if (table === 'activities' && /^(order_number|amount|pv)$/.test(column)) return ORDER_FIELDS_SQL_HINT;
+  return '';
+}
+async function updateRow(table, id, patch) {
+  let payload = pickColumns(table, patch);
+  if (!Object.keys(payload).length) return { error: null, payload };
+  for (let i = 0; i < 8; i++) {
+    const { error } = await sb.from(table).update(payload).eq('id', id);
+    if (!error) return { error: null, payload };
+    const miss = schemaCacheMiss(error.message);
+    if (!miss || miss.table !== table || !(miss.column in payload)) return { error, payload };
+    dropColumn(table, miss.column);
+    delete payload[miss.column];
+    if (!Object.keys(payload).length) return { error: null, payload };
+  }
+  return { error: { message: 'Could not save.' }, payload };
+}
+async function insertRow(table, row) {
+  let payload = pickColumns(table, row);
+  for (let i = 0; i < 8; i++) {
+    if (!Object.keys(payload).length) return { data: null, error: { message: 'Could not save.' } };
+    const { data, error } = await sb.from(table).insert(payload).select().single();
+    if (!error) {
+      if (data) rememberTableColumns(table, [data]);
+      return { data, error: null };
+    }
+    const miss = schemaCacheMiss(error.message);
+    if (!miss || miss.table !== table || !(miss.column in payload)) return { data: null, error };
+    dropColumn(table, miss.column);
+    delete payload[miss.column];
+  }
+  return { data: null, error: { message: 'Could not save.' } };
+}
 async function clearChatForSession() {
   if (!confirm('Clear messages from this screen for now? Nothing is deleted from your account — refresh the page to see your history again.')) return;
   chatUiCleared = true;
@@ -571,6 +636,7 @@ function reminderProtocolBadge(r) {
 }
 async function reconcileProtocolReminders() {
   if (!currentUser) return;
+  if (!hasColumn('customers', 'outreach_protocol') || !hasColumn('reminders', 'source')) return;
   const t = today();
   for (const c of customers) {
     const proto = c.outreach_protocol || 'none';
@@ -614,7 +680,7 @@ async function reconcileProtocolReminders() {
         source: 'protocol',
         protocol_step: due.step
       };
-      const { data, error } = await sb.from('reminders').insert(row).select().single();
+      const { data, error } = await insertRow('reminders', row);
       if (!error && data) {
         reminders.push(data);
       } else if (error) {
@@ -660,7 +726,7 @@ async function finalizeReminderComplete(id) {
       if (r.protocol_step === 'fto_7') meta.fto_7_done = true;
       else if (r.protocol_step === 'fto_30') meta.fto_30_done = true;
       else meta.last_protocol_done = today();
-      const { error } = await sb.from('customers').update({ protocol_meta: meta }).eq('id', c.id);
+      const { error } = await updateRow('customers', c.id, { protocol_meta: meta });
       if (!error) c.protocol_meta = meta;
     }
   }
@@ -739,6 +805,9 @@ async function boot() {
     reminders = [
       { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false }
     ];
+    rememberTableColumns('customers', customers);
+    rememberTableColumns('activities', activities);
+    rememberTableColumns('reminders', reminders);
     document.getElementById('login-screen').style.display = 'none';
     document.body.classList.add('in'); document.getElementById('app').style.display = '';
     renderQuick();
@@ -774,6 +843,9 @@ async function loadData() {
   customers = c.data || [];
   activities = a.data || [];
   reminders = r.data || [];
+  rememberTableColumns('customers', customers);
+  rememberTableColumns('activities', activities);
+  rememberTableColumns('reminders', reminders);
   const profile = await sb.from('profiles').select('amway_id').eq('id', uid).maybeSingle();
   myIbo = profile.data?.amway_id || '';
   await reconcileProtocolReminders();
@@ -931,15 +1003,15 @@ function homeKpiStats() {
 }
 async function applyActivityCustomerUpdates(person, type, activityDate) {
   const d = activityDate || today();
-  await sb.from('customers').update({ last_contact: d }).eq('id', person.id);
+  await updateRow('customers', person.id, { last_contact: d });
   person.last_contact = d;
   if (String(type || '').toLowerCase() === 'purchase') {
     if (customerTypeOf(person) !== 'customer') {
-      await sb.from('customers').update({ customer_type: 'customer' }).eq('id', person.id);
+      await updateRow('customers', person.id, { customer_type: 'customer' });
       person.customer_type = 'customer';
     }
-    if ((person.outreach_protocol || 'none') === 'first_time_order' && !person.protocol_anchor) {
-      await sb.from('customers').update({ protocol_anchor: d }).eq('id', person.id);
+    if (hasColumn('customers', 'protocol_anchor') && (person.outreach_protocol || 'none') === 'first_time_order' && !person.protocol_anchor) {
+      await updateRow('customers', person.id, { protocol_anchor: d });
       person.protocol_anchor = d;
     }
   }
@@ -977,9 +1049,9 @@ async function membershipNotifyAction(id, action) {
   } else {
     patch = { amway_membership_snooze_until: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() };
   }
-  const { error } = await sb.from('customers').update(patch).eq('id', id);
+  const { error, payload } = await updateRow('customers', id, patch);
   if (error) { alert(error.message); return; }
-  Object.assign(c, patch);
+  Object.assign(c, payload);
   closeNotifyModal();
   if (currentView === 'home') renderHome();
   if (window._notifyResolve) { window._notifyResolve(); window._notifyResolve = null; }
@@ -1780,7 +1852,7 @@ function planAdd(text) {
   return {
     summary: 'Add <strong>' + esc(name) + '</strong>' + (howMet ? ' · met ' + esc(howMet) : ''),
     run: async () => {
-      const { data, error } = await sb.from('customers').insert(row).select().single();
+      const { data, error } = await insertRow('customers', row);
       if (error) { await addMessage('Could not add customer: ' + error.message); return; }
       customers.push(data);
       await addMessage('Added ' + whoLink(data.id, data.name) + (howMet ? ' (met at ' + esc(howMet) + ')' : '') + '.', 'bot', true);
@@ -1797,7 +1869,7 @@ function planLog(customer, type, notes) {
       const person = pickedCustomer(pickerId);
       if (!person) { await addMessage('Choose a customer, or cancel.'); return; }
       const row = { user_id: currentUser.id, customer_id: person.id, date: today(), type, notes: notes || '' };
-      const { data, error } = await sb.from('activities').insert(row).select().single();
+      const { data, error } = await insertRow('activities', row);
       if (error) { await addMessage('Could not log activity: ' + error.message); return; }
       activities.unshift(data);
       await applyActivityCustomerUpdates(person, type, data.date);
@@ -1814,10 +1886,10 @@ function planReminder(customer, when, action) {
     run: async () => {
       const person = pickedCustomer(pickerId);
       if (!person) { await addMessage('Choose a customer, or cancel.'); return; }
-      const { data, error } = await sb.from('reminders').insert({
+      const { data, error } = await insertRow('reminders', {
         user_id: currentUser.id, customer_id: person.id, reminder_date: when, action: action || 'Check in',
         source: 'manual', protocol_step: null
-      }).select().single();
+      });
       if (error) { await addMessage('Could not save reminder: ' + error.message); return; }
       reminders.push(data);
       await addMessage('Reminder set for ' + whoLink(person.id, person.name) + ' on ' + formatDate(when) + '.', 'bot', true);
@@ -2015,7 +2087,7 @@ register({
     await askConfirm(
       'Add customer <strong>' + esc(name) + '</strong><br>Met: ' + esc(howMet || '—') + '<br>Preferred: ' + esc(preferred) + (sponsorId ? '<br>Sponsor linked' : ''),
       async () => {
-        const { data, error } = await sb.from('customers').insert(row).select().single();
+        const { data, error } = await insertRow('customers', row);
         if (error) { await addMessage('Could not add customer: ' + error.message); return; }
         customers.push(data);
         await addMessage('Added ' + whoLink(data.id, data.name) + (howMet ? ' (met at ' + esc(howMet) + ')' : '') + '. Preferred: ' + esc(preferred) + '.', 'bot', true);
@@ -2060,7 +2132,7 @@ async function finishActivity(customer, type, notes) {
       const person = pickedCustomer(pickerId);
       if (!person) { await addMessage('Choose a customer, or cancel.'); return; }
       const row = { user_id: currentUser.id, customer_id: person.id, date: today(), type, notes: notes || '' };
-      const { data, error } = await sb.from('activities').insert(row).select().single();
+      const { data, error } = await insertRow('activities', row);
       if (error) { await addMessage('Could not log activity: ' + error.message); return; }
       activities.unshift(data);
       await applyActivityCustomerUpdates(person, type, data.date);
@@ -2114,10 +2186,10 @@ register({
       async () => {
         const person = pickedCustomer(pickerId);
         if (!person) { await addMessage('Choose a customer, or cancel.'); return; }
-        const { data, error } = await sb.from('reminders').insert({
+        const { data, error } = await insertRow('reminders', {
           user_id: currentUser.id, customer_id: person.id, reminder_date: when, action: action || 'Check in',
           source: 'manual', protocol_step: null
-        }).select().single();
+        });
         if (error) { await addMessage('Could not save reminder: ' + error.message); return; }
         reminders.push(data);
         await addMessage('Reminder set for ' + whoLink(person.id, person.name) + ' on ' + formatDate(when) + '.', 'bot', true);
@@ -2404,15 +2476,15 @@ function collectReviewedOrders() {
 async function applyImportedPurchase(person, activityDate) {
   const d = activityDate || today();
   if (!person.last_contact || d >= person.last_contact) {
-    await sb.from('customers').update({ last_contact: d }).eq('id', person.id);
+    await updateRow('customers', person.id, { last_contact: d });
     person.last_contact = d;
   }
   if (customerTypeOf(person) !== 'customer') {
-    await sb.from('customers').update({ customer_type: 'customer' }).eq('id', person.id);
+    await updateRow('customers', person.id, { customer_type: 'customer' });
     person.customer_type = 'customer';
   }
-  if ((person.outreach_protocol || 'none') === 'first_time_order' && (!person.protocol_anchor || d < person.protocol_anchor)) {
-    await sb.from('customers').update({ protocol_anchor: d }).eq('id', person.id);
+  if (hasColumn('customers', 'protocol_anchor') && (person.outreach_protocol || 'none') === 'first_time_order' && (!person.protocol_anchor || d < person.protocol_anchor)) {
+    await updateRow('customers', person.id, { protocol_anchor: d });
     person.protocol_anchor = d;
   }
 }
@@ -2439,9 +2511,15 @@ async function saveReviewedOrders() {
       amount: row.amount == null || Number.isNaN(row.amount) ? null : row.amount,
       pv: row.pv == null || Number.isNaN(row.pv) ? null : row.pv
     };
-    const { data, error } = await sb.from('activities').insert(payload).select().single();
+    const { data, error } = await insertRow('activities', payload);
     if (error) {
-      if (/order_number|activities_/i.test(error.message || '')) { skipped++; continue; }
+      const miss = schemaCacheMiss(error.message);
+      if (miss) {
+        failed++;
+        if (failed === 1) alert(error.message + (sqlHintForColumn(miss.table, miss.column) ? '\n\n' + sqlHintForColumn(miss.table, miss.column) : ''));
+        continue;
+      }
+      if (/duplicate|unique|activities_/i.test(error.message || '')) { skipped++; continue; }
       failed++;
       if (failed === 1) alert(error.message);
       continue;
@@ -2714,8 +2792,15 @@ function editCustomer(id) {
   const proto = c.outreach_protocol || 'none';
   const member = !!c.amway_member;
   const memberStart = c.amway_membership_start || '';
-  const anchorBlock = `<label id="edit-cust-anchor-wrap" style="display:${proto === 'first_time_order' ? 'block' : 'none'};">Order date (first purchase)</label>
-    <input id="edit-cust-protocol-anchor" class="field" type="date" value="${escAttr(anchor)}" style="display:${proto === 'first_time_order' ? 'block' : 'none'};" onchange="toggleProtocolAnchorField()">`;
+  const canProtocol = hasColumn('customers', 'outreach_protocol');
+  const anchorBlock = canProtocol ? `<label id="edit-cust-anchor-wrap" style="display:${proto === 'first_time_order' ? 'block' : 'none'};">Order date (first purchase)</label>
+    <input id="edit-cust-protocol-anchor" class="field" type="date" value="${escAttr(anchor)}" style="display:${proto === 'first_time_order' ? 'block' : 'none'};" onchange="toggleProtocolAnchorField()">` : '<input id="edit-cust-protocol-anchor" type="hidden" value="">';
+  const protocolBlock = canProtocol ? `<label>Outreach protocol</label>
+    <select id="edit-cust-protocol" class="field" onchange="toggleProtocolAnchorField()">${outreachProtocolOptions(proto)}</select>
+  <p style="color:var(--dim);font-size:.78rem;margin-top:4px;">Monthly: reminder at 25 days since last note. Quarterly: 80 days. First order: day 7 and 30 check-ins.</p>
+    ${anchorBlock}` : `<input id="edit-cust-protocol" type="hidden" value="none">
+    ${anchorBlock}
+    <p style="color:var(--dim);font-size:.78rem;margin-top:8px;">Outreach protocols need a one-time SQL update (${esc(OUTREACH_SQL_HINT)})</p>`;
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     <h3>Edit customer</h3>
     <label>Customer type</label><select id="edit-cust-type" class="field">${customerTypeOptions(c.customer_type)}</select>
@@ -2730,21 +2815,19 @@ function editCustomer(id) {
     <label id="edit-cust-membership-start-wrap" style="display:${member ? 'block' : 'none'};">Current membership start date</label>
     <input id="edit-cust-membership-start" class="field" type="date" value="${escAttr(memberStart)}" style="display:${member ? 'block' : 'none'};">
     <label>Notes</label><textarea id="edit-cust-notes" class="field" rows="3">${esc(c.notes || '')}</textarea>
-    <label>Outreach protocol</label>
-    <select id="edit-cust-protocol" class="field" onchange="toggleProtocolAnchorField()">${outreachProtocolOptions(proto)}</select>
-  <p style="color:var(--dim);font-size:.78rem;margin-top:4px;">Monthly: reminder at 25 days since last note. Quarterly: 80 days. First order: day 7 and 30 check-ins.</p>
-    ${anchorBlock}
+    ${protocolBlock}
     <button class="btn" onclick="reviewCustomerEdit('${c.id}')">Save</button>
     <button class="btn ghost" style="color:#b42318;border-color:#b42318;" onclick="reviewCustomerDelete('${c.id}')">Delete customer</button>
     <button class="btn ghost" onclick="openCard('${c.id}')">Back</button>`);
 }
 function toggleProtocolAnchorField() {
-  const proto = document.getElementById('edit-cust-protocol').value;
+  const protoEl = document.getElementById('edit-cust-protocol');
+  const proto = protoEl ? protoEl.value : 'none';
   const show = proto === 'first_time_order';
   const wrap = document.getElementById('edit-cust-anchor-wrap');
   const input = document.getElementById('edit-cust-protocol-anchor');
   if (wrap) wrap.style.display = show ? 'block' : 'none';
-  if (input) input.style.display = show ? 'block' : 'none';
+  if (input && input.type !== 'hidden') input.style.display = show ? 'block' : 'none';
 }
 function readCustomerEditForm() {
   const proto = document.getElementById('edit-cust-protocol').value;
@@ -2783,8 +2866,7 @@ function reviewCustomerEdit(id) {
     Email: ${esc(draft.email || '—')}<br>
     Preferred: ${esc(draft.preferred)}<br>
   Amway ID: ${esc(draft.amway_id || '—')}<br>
-    Notes: ${esc(draft.notes || '—')}<br>
-    Outreach: ${esc(OUTREACH_LABELS[draft.outreach_protocol] || 'None')}${draft.protocol_anchor ? '<br>Order date: ' + esc(formatDate(draft.protocol_anchor)) : ''}</div>
+    Notes: ${esc(draft.notes || '—')}${hasColumn('customers', 'outreach_protocol') ? '<br>Outreach: ' + esc(OUTREACH_LABELS[draft.outreach_protocol] || 'None') + (draft.protocol_anchor ? '<br>Order date: ' + esc(formatDate(draft.protocol_anchor)) : '') : ''}</div>
     <button class="btn" onclick="saveCustomerEdit()">Confirm</button>
     <button class="btn ghost" onclick="editCustomer('${id}')">Back</button>`);
 }
@@ -2813,11 +2895,19 @@ async function saveCustomerEdit() {
   if (!draft.amway_member) {
     patch.amway_membership_snooze_until = null;
   }
-  const { error } = await sb.from('customers').update(patch).eq('id', draft.id);
-  if (error) { alert(error.message); return; }
+  const { error, payload } = await updateRow('customers', draft.id, patch);
+  if (error) {
+    const miss = schemaCacheMiss(error.message);
+    const hint = miss ? sqlHintForColumn(miss.table, miss.column) : '';
+    alert(error.message + (hint ? '\n\n' + hint : ''));
+    return;
+  }
   const c = customerById(draft.id);
-  if (c) Object.assign(c, patch);
+  if (c) Object.assign(c, payload);
   window._customerDraft = null;
+  if (!hasColumn('customers', 'outreach_protocol') && (draft.outreach_protocol || 'none') !== 'none') {
+    alert('Customer saved. Outreach protocol was not stored.\n\n' + OUTREACH_SQL_HINT);
+  }
   await reconcileProtocolReminders();
   if (currentView === 'home') renderHome();
   openCard(draft.id);
@@ -2914,14 +3004,19 @@ async function saveActivityEdit() {
     amount: draft.amount == null || Number.isNaN(draft.amount) ? null : draft.amount,
     pv: draft.pv == null || Number.isNaN(draft.pv) ? null : draft.pv
   };
-  const { error } = await sb.from('activities').update(patch).eq('id', draft.id);
-  if (error) { alert(error.message); return; }
+  const { error, payload } = await updateRow('activities', draft.id, patch);
+  if (error) {
+    const miss = schemaCacheMiss(error.message);
+    const hint = miss ? sqlHintForColumn(miss.table, miss.column) : '';
+    alert(error.message + (hint ? '\n\n' + hint : ''));
+    return;
+  }
   const a = activities.find(x => x.id === draft.id);
-  if (a) Object.assign(a, patch);
+  if (a) Object.assign(a, payload);
   await refreshLastContact(draft.customerId);
   const person = customerById(draft.customerId);
   if (person && String(draft.type || '').toLowerCase() === 'purchase') {
-    await sb.from('customers').update({ customer_type: 'customer' }).eq('id', person.id);
+    await updateRow('customers', person.id, { customer_type: 'customer' });
     person.customer_type = 'customer';
     if (currentView === 'home') renderHome();
   }
@@ -2953,7 +3048,7 @@ async function refreshLastContact(customerId) {
   const last = dates.length ? dates[dates.length - 1] : null;
   const c = customerById(customerId);
   if (c) c.last_contact = last;
-  await sb.from('customers').update({ last_contact: last }).eq('id', customerId);
+  await updateRow('customers', customerId, { last_contact: last });
 }
 
 
@@ -2988,13 +3083,13 @@ async function importCsv(text) {
     const cells = (lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || []).map(c => c.replace(/^"|"$/g, '').trim());
     const name = cells[idx('name')] || cells[0];
     if (!name || findByName(name)) continue;
-    const { data, error } = await sb.from('customers').insert(newCustomerDefaults({
+    const { data, error } = await insertRow('customers', newCustomerDefaults({
       user_id: currentUser.id, name,
       phone: cells[idx('phone')] || '',
       email: cells[idx('email')] || '',
       how_met: cells[idx('met')] || '',
       preferred: cells[idx('prefer')] || 'Text'
-    })).select().single();
+    }));
     if (!error && data) { customers.push(data); added++; }
   }
   await addMessage(`Imported ${added} customer${added === 1 ? '' : 's'}.`);
@@ -3011,9 +3106,9 @@ async function importVcf(text) {
     if (findByName(name)) continue;
     const phone = (card.match(/TEL[^:]*:([^\r\n]+)/i) || [])[1] || '';
     const email = (card.match(/EMAIL[^:]*:([^\r\n]+)/i) || [])[1] || '';
-    const { data, error } = await sb.from('customers').insert(newCustomerDefaults({
+    const { data, error } = await insertRow('customers', newCustomerDefaults({
       user_id: currentUser.id, name, phone: phone.trim(), email: email.trim(), preferred: phone ? 'Call' : 'Text'
-    })).select().single();
+    }));
     if (!error && data) { customers.push(data); added++; }
   }
   await addMessage(`Imported ${added} contact${added === 1 ? '' : 's'} from vCard.`);

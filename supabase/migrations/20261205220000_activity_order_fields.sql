@@ -1,3 +1,5 @@
+-- If saving an imported order fails because order_number / amount / pv are missing,
+-- paste this whole file into the Supabase SQL editor and run it, then reload.
 -- Purchase rows can store Amway receipt number, dollar amount, and VCS PV
 -- from a Customer Lists & Orders screenshot import.
 

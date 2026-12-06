@@ -4,7 +4,7 @@ This repository’s committed [`config.js`](../config.js) uses the **development
 
 Apply [`migrations/20261112000000_shared_circle_read.sql`](migrations/20261112000000_shared_circle_read.sql) in the Supabase SQL editor (or via CLI) so recipients can use **More → Shared with me**.
 
-Apply [`migrations/20261123120000_customer_outreach_protocols.sql`](migrations/20261123120000_customer_outreach_protocols.sql) for per-customer outreach protocols and protocol reminders on **Follow up**.
+Apply [`migrations/20261123120000_customer_outreach_protocols.sql`](migrations/20261123120000_customer_outreach_protocols.sql) for per-customer outreach protocols and protocol reminders on **Follow up**. If saving a customer (for example toggling **Amway member**) errors with `Could not find the 'outreach_protocol' column`, this migration has not been applied — run that file now, then reload the app. CustomerCircle 2.0.9 still saves the rest of the customer row without that column.
 
 Apply [`migrations/20261205120000_customer_type_amway_membership.sql`](migrations/20261205120000_customer_type_amway_membership.sql) for **customer type** (prospect/customer), **Amway member** fields, membership confirmation/snooze, and `created_at` on customers (Home KPIs).
 
