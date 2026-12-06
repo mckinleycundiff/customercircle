@@ -7,8 +7,8 @@ const cors = {
 };
 
 const GROK_MS = 35000;
-const MAX_IMAGE_CHARS = 250_000;
-const MAX_IMAGE_BYTES = 180_000;
+const MAX_IMAGE_CHARS = 650_000;
+const MAX_IMAGE_BYTES = 480_000;
 const EXTRACT_ORDERS_BUILD = 'storage-path-v2';
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
 

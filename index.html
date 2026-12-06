@@ -322,7 +322,7 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.11 = extract-orders path 400 codes + redeploy hint.
+// Bump x on each PR. beta 2.0.11 = path 400 codes, 480KB image cap (bucket 512KB).
 const APP_VERSION = 'beta 2.0.11';
 
 function applyEnvironmentChrome() {
@@ -2301,11 +2301,11 @@ function compressOrderPhoto(file) {
       URL.revokeObjectURL(url);
       let quality = 0.5;
       let data = canvas.toDataURL('image/jpeg', quality);
-      while (data.length > 220_000 && quality > 0.32) {
+      while (data.length > 480_000 && quality > 0.32) {
         quality -= 0.06;
         data = canvas.toDataURL('image/jpeg', quality);
       }
-      if (data.length > 220_000) {
+      if (data.length > 480_000) {
         reject(new Error('That photo is too large. Crop to the order list and try again.'));
         return;
       }
