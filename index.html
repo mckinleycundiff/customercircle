@@ -65,8 +65,6 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-section-head { display:flex; justify-content:space-between; align-items:center; margin:8px 0 10px; }
 .home-section-head h3 { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; }
 .home-section-head button { background:none; border:none; color:var(--accent); font-size:.8rem; font-weight:600; cursor:pointer; padding:0; }
-.home-recent { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:16px; -webkit-overflow-scrolling:touch; }
-.home-recent-card { flex-shrink:0; min-width:72px; padding:10px 8px; text-align:center; background:#fff; border:1px solid var(--border); border-radius:14px; font-size:.78rem; font-weight:600; cursor:pointer; box-shadow:var(--shadow); }
 .home-activity { background:#fff; border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin-bottom:8px; box-shadow:var(--shadow); }
 .home-activity.clickable { cursor:pointer; }
 .home-activity-top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
@@ -74,6 +72,7 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-activity-who strong { font-weight:650; }
 .home-activity-date { color:var(--dim); font-size:.8rem; flex-shrink:0; }
 .home-activity-note { color:var(--dim); font-size:.85rem; margin-top:4px; line-height:1.35; }
+#home-potd-slot { margin-top:8px; }
 #home-potd-slot .product-tile { margin:0; }
 #chat-composer-holder { display:none; }
 #chat-composer { position:relative; }
@@ -258,17 +257,15 @@ body.in #app { display:flex; }
       <div class="home-title">Your circle today</div>
       <div class="home-kpis" id="home-kpis"></div>
       <div class="home-section-head">
-        <h3>Recent activity</h3>
-        <button type="button" id="home-activity-toggle" hidden onclick="toggleHomeActivity()">Show all</button>
-      </div>
-      <div id="home-activity-list"></div>
-      <div class="home-section-head">
         <h3 id="home-followup-title">Follow up</h3>
         <button type="button" onclick="showView('followup')">See all</button>
       </div>
       <div id="home-followup-list"></div>
-      <div class="home-section-head"><h3>Recent</h3></div>
-      <div class="home-recent" id="home-recent"></div>
+      <div class="home-section-head">
+        <h3>Recent activity</h3>
+        <button type="button" id="home-activity-toggle" hidden onclick="toggleHomeActivity()">Show all</button>
+      </div>
+      <div id="home-activity-list"></div>
       <div id="home-potd-slot"></div>
     </div>
   </div>
@@ -1239,16 +1236,6 @@ function closeChatSheet() {
   document.body.classList.remove('chat-sheet-open');
   syncChatComposerPlacement();
 }
-function recentCustomersHome(limit) {
-  const n = limit || 8;
-  const scored = customers.map(c => {
-    const last = lastContactForCustomer(c.id);
-    const d = (last && last.date) || c.last_contact || '';
-    return { c, d };
-  }).filter(x => x.d).sort((a, b) => b.d.localeCompare(a.d));
-  const rest = customers.filter(c => !scored.some(x => x.c.id === c.id)).sort((a, b) => a.name.localeCompare(b.name));
-  return scored.slice(0, n).map(x => x.c).concat(rest.slice(0, Math.max(0, n - scored.length)));
-}
 function activitiesNewestFirst() {
   return activities.map((a, i) => ({ a, i })).sort((x, y) => {
     const dx = String(y.a.date || '').localeCompare(String(x.a.date || ''));
@@ -1330,7 +1317,6 @@ function renderHome() {
         ${homeKpiTile(stats.membersNewMonth, 'New', tips.mNew)}
       </div>`;
   }
-  renderHomeActivity();
   const title = document.getElementById('home-followup-title');
   if (title) title.textContent = stats.openCount ? `Follow up · ${stats.openCount} need you` : 'Follow up';
   const list = document.getElementById('home-followup-list');
@@ -1340,13 +1326,7 @@ function renderHome() {
       ? open.map(followUpReminderCardHtml).join('')
       : '<div class="empty" style="padding:28px 12px;">Nothing due on your reminders. See Follow up for going quiet.</div>';
   }
-  const recentEl = document.getElementById('home-recent');
-  const recent = recentCustomersHome(8);
-  if (recentEl) {
-    recentEl.innerHTML = recent.length
-      ? recent.map(c => `<div class="home-recent-card" onclick="openCard('${c.id}')">${esc(c.name.split(' ')[0])}</div>`).join('')
-      : '<span style="color:var(--dim);font-size:.85rem;">No customers yet.</span>';
-  }
+  renderHomeActivity();
   mountPotdOnHome();
   renderProductTile();
 }
@@ -3822,7 +3802,7 @@ function exportData() {
 
 function startGuide() {
   const steps = [
-    { title: 'Home', body: 'Your landing screen: weekly stats, the last activities you logged, top follow-ups with Done or Log contact, recent customers, and product of the day.', view: 'home', highlight: '#home-scroll' },
+    { title: 'Home', body: 'Your landing screen: weekly stats, top follow-ups with Done or Log contact, the last activities you logged, and product of the day.', view: 'home', highlight: '#home-scroll' },
     { title: 'Assistant', body: 'The bar at the bottom is on every tab. Tap it to open the assistant—type “Add customer Jane Doe” or “Called Mike about samples.” Clear chat hides messages until you refresh; nothing is deleted from your account.', view: 'home', highlight: '#app-chat-dock', onPaint: () => openChatSheet(false) },
     { title: 'Ask or log', body: 'Tap + for questions the assistant can answer, and for add, log, reminder, and share. A finished question sends. One that needs a name fills the box.', view: 'home', highlight: '#chat-plus', onPaint: () => openChatSheet(true) },
     { title: 'Customers', body: 'Everyone you track. Tap a name for history, call, and text. Use Edit customer to change their details or delete them (with confirmation). Import and export live here.', view: 'customers', highlight: '#customers-view', onPaint: () => closeChatSheet() },
