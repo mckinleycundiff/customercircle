@@ -45,17 +45,32 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const text = String(body.text || '').slice(0, 1000);
     const names = Array.isArray(body.customers) ? body.customers.map((n: unknown) => String(n)).slice(0, 200) : [];
-    const instructions = [
-      'Turn the note into CustomerCircle actions. Reply with JSON only, no markdown.',
-      'Shape: {"actions":[{"kind":"add-customer","name":"","how_met":""}|{"kind":"log-activity","name":"","type":"Call|Text|Email|Meeting|Purchase|Sample|Follow-up|Note","notes":""}|{"kind":"reminder","name":"","when":"friday","action":""}|{"kind":"open-contact","name":""}]}',
-      'For log, reminder, and open-contact, copy the full name from the customer list. Do not return the nickname the user typed.',
-      'You may infer a close match. A shorter first name, a misspelling, or a missing last name counts when only one customer fits.',
-      'Example: "West Jones" is "Wesley Jones" when Wesley Jones is the only Jones. "sarah" is "Sarah Johnson" when she is the only Sarah.',
-      'If two customers fit, leave that person out. Use add-customer only when nobody on the list is a reasonable match. Do not invent a stranger.',
-      'If you cannot tell, return {"actions":[]}.',
-      'Customers: ' + names.join(', '),
-      'Note: ' + text,
-    ].join('\n');
+    const classify = body.mode === 'classify-question';
+    const instructions = classify
+      ? [
+        'Classify one CustomerCircle question. Reply with JSON only, no markdown.',
+        'Do not answer the question. Do not invent facts, dates, amounts, PV, or people.',
+        'Shape: {"query":{"kind":"","name":"","field":"","type":""}} or {"query":null}',
+        'kind must be one of: reached_in_range, last_contact, last_activity_detail, activity_count, customer_count, reach_count, never_contacted, not_contacted_in, reminders_due, reminder_for, customer_info, coming_up, customer_type, amway_members, amway_member_status, membership_anniversary, purchases_for, orders_in_range, became_customers, prospects_no_followup.',
+        'name: full name copied from the customer list when the question is about one person, else "".',
+        'field: how_met or preferred for customer_info, else "".',
+        'type: Call, Text, Email, or Meeting for activity_count, else "".',
+        'If this is a command to add, log, remind, share, or suggest, return {"query":null}.',
+        'If you cannot tell, return {"query":null}.',
+        'Customers: ' + names.join(', '),
+        'Question: ' + text,
+      ].join('\n')
+      : [
+        'Turn the note into CustomerCircle actions. Reply with JSON only, no markdown.',
+        'Shape: {"actions":[{"kind":"add-customer","name":"","how_met":""}|{"kind":"log-activity","name":"","type":"Call|Text|Email|Meeting|Purchase|Sample|Follow-up|Note","notes":""}|{"kind":"reminder","name":"","when":"friday","action":""}|{"kind":"open-contact","name":""}]}',
+        'For log, reminder, and open-contact, copy the full name from the customer list. Do not return the nickname the user typed.',
+        'You may infer a close match. A shorter first name, a misspelling, or a missing last name counts when only one customer fits.',
+        'Example: "West Jones" is "Wesley Jones" when Wesley Jones is the only Jones. "sarah" is "Sarah Johnson" when she is the only Sarah.',
+        'If two customers fit, leave that person out. Use add-customer only when nobody on the list is a reasonable match. Do not invent a stranger.',
+        'If you cannot tell, return {"actions":[]}.',
+        'Customers: ' + names.join(', '),
+        'Note: ' + text,
+      ].join('\n');
 
     const payload = { model: 'grok-4.7', input: instructions, reasoning: { effort: 'low' } };
     let res = await fetch('https://api.x.ai/v1/responses', {
@@ -75,6 +90,24 @@ Deno.serve(async (req) => {
     const data = await res.json();
     const raw = outputText(data).trim().replace(/^```json\s*|```$/g, '');
     const parsed = JSON.parse(raw);
+    if (classify) {
+      const query = parsed && parsed.query && typeof parsed.query === 'object' ? parsed.query : null;
+      const allowed = new Set([
+        'reached_in_range', 'last_contact', 'last_activity_detail', 'activity_count', 'customer_count',
+        'reach_count', 'never_contacted', 'not_contacted_in', 'reminders_due', 'reminder_for',
+        'customer_info', 'coming_up', 'customer_type', 'amway_members', 'amway_member_status',
+        'membership_anniversary', 'purchases_for', 'orders_in_range', 'became_customers', 'prospects_no_followup',
+      ]);
+      if (!query || !allowed.has(String(query.kind || ''))) return json({ query: null });
+      return json({
+        query: {
+          kind: String(query.kind),
+          name: String(query.name || '').slice(0, 80),
+          field: query.field === 'how_met' || query.field === 'preferred' ? query.field : '',
+          type: String(query.type || '').slice(0, 20),
+        },
+      });
+    }
     return json({ actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [] });
   } catch (_err) {
     return json({ message: 'Grok could not read that. Try one command at a time.' }, 500);
