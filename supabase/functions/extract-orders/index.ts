@@ -10,7 +10,9 @@ const GROK_MS = 35000;
 /** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
 const MAX_IMAGE_CHARS = 280_000;
 const MAX_IMAGE_BYTES = 200_000;
-const EXTRACT_ORDERS_BUILD = 'grok-retry-v3';
+const EXTRACT_ORDERS_BUILD = 'grok-signed-url-v1';
+const SIGNED_URL_SECONDS = 120;
+const VISION_MODELS = ['grok-4.7', 'grok-2-vision-1212', 'grok-2-vision-0811'] as const;
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
 
 function json(body: unknown, status = 200) {
@@ -223,18 +225,26 @@ async function fetchGrok(hop: string, url: string, payload: unknown): Promise<{ 
   }
 }
 
+function withHopAndError(message: string, fail: HopFail): string {
+  let out = message;
+  const err = String(fail.error || '').trim();
+  if (err && !out.includes(err.slice(0, 48))) out += ' ' + err.slice(0, 160);
+  if (fail.hop) out += ' (hop: ' + fail.hop + ')';
+  return out;
+}
+
 function failPayload(fail: HopFail) {
   const missingKey = fail.status === 401 || fail.status === 403 || /XAI_API_KEY/.test(fail.error);
   const code = fail.timedOut ? 'timeout' : (missingKey ? 'missing_key' : 'upstream');
-  const grokHint = fail.error ? ' ' + String(fail.error).slice(0, 160) : '';
   let message = code === 'timeout'
     ? 'The order reader timed out. Try a tighter crop of the list.'
     : code === 'missing_key'
       ? 'Order reader is not configured. Set XAI_API_KEY on extract-orders.'
-      : 'Could not reach the order reader (Grok HTTP ' + (fail.status || 'error') + ').' + grokHint;
+      : 'Could not reach the order reader (Grok HTTP ' + (fail.status || 'error') + ').';
   if (code === 'upstream' && /image|too large|payload/i.test(fail.error)) {
-    message = 'That photo may be too large for Grok. Crop to the order list and try again.' + grokHint;
+    message = 'That photo may be too large for Grok. Crop to the order list and try again.';
   }
+  message = withHopAndError(message, fail);
   return json({
     message,
     code,
@@ -372,7 +382,10 @@ Deno.serve(async (req) => {
     }
     const user = userData.user;
     let image = loaded.image || '';
+    let storedPath: string | null = null;
+    let signedImageUrl = '';
     if (loaded.path) {
+      storedPath = loaded.path;
       if (!loaded.path.startsWith(user.id + '/')) {
         return json({ message: 'That screenshot is not yours.', code: 'auth' }, 403);
       }
@@ -399,8 +412,17 @@ Deno.serve(async (req) => {
         return json({ message: 'That photo is too large. Try a tighter crop of the order list.', code: 'too_large' }, 413);
       }
       image = bytesToDataUrl(buf, 'image/jpeg');
-      console.log('extract-orders stored-image', { bytes: buf.byteLength, path: loaded.path });
-      admin.storage.from('order-screenshots').remove([loaded.path]).catch(() => {});
+      const { data: signed, error: signErr } = await admin.storage.from('order-screenshots').createSignedUrl(
+        loaded.path,
+        SIGNED_URL_SECONDS,
+      );
+      if (signErr) console.error('extract-orders signed-url', signErr.message);
+      if (signed?.signedUrl && /^https?:\/\//i.test(signed.signedUrl)) signedImageUrl = signed.signedUrl;
+      console.log('extract-orders stored-image', {
+        bytes: buf.byteLength,
+        path: loaded.path,
+        hasSignedUrl: !!signedImageUrl,
+      });
     }
     if (!image) {
       return json({
@@ -428,76 +450,115 @@ Deno.serve(async (req) => {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
 
-    console.log('extract-orders grok image', { imageChars: image.length, build: EXTRACT_ORDERS_BUILD });
-
-    const visionUserContent = [
-      { type: 'input_image', image_url: image, detail: 'low' },
-      { type: 'input_text', text: INSTRUCTIONS },
-    ];
-    const responsesBase: Record<string, unknown> = {
-      model: 'grok-4.7',
-      store: false,
-      input: [{ role: 'user', content: visionUserContent }],
-    };
-    const chatMessages = [{
-      role: 'user',
-      content: [
-        { type: 'image_url', image_url: { url: image, detail: 'low' } },
-        { type: 'text', text: INSTRUCTIONS },
-      ],
-    }];
-
     type Hop = { hop: string; url: string; payload: Record<string, unknown> };
-    const grokHops: Hop[] = [
-      {
-        hop: 'responses',
-        url: 'https://api.x.ai/v1/responses',
-        payload: {
-          ...responsesBase,
-          text: { format: { type: 'json_object' } },
-          reasoning: { effort: 'low' },
-        },
-      },
-      {
-        hop: 'responses-no-reasoning',
-        url: 'https://api.x.ai/v1/responses',
-        payload: {
-          ...responsesBase,
-          text: { format: { type: 'json_object' } },
-        },
-      },
-      {
-        hop: 'responses-plain',
-        url: 'https://api.x.ai/v1/responses',
-        payload: { ...responsesBase },
-      },
-      {
-        hop: 'chat',
-        url: 'https://api.x.ai/v1/chat/completions',
-        payload: {
-          model: 'grok-4.7',
-          messages: chatMessages,
-          response_format: { type: 'json_object' },
-        },
-      },
-      {
-        hop: 'chat-plain',
-        url: 'https://api.x.ai/v1/chat/completions',
-        payload: { model: 'grok-4.7', messages: chatMessages },
-      },
-    ];
 
-    let result: { ok: Response } | { fail: HopFail } = { fail: { hop: 'responses', status: 0, error: 'no hop ran' } };
-    let lastFail: HopFail = result.fail;
-    for (const step of grokHops) {
-      result = await fetchGrok(step.hop, step.url, step.payload);
-      if ('ok' in result) break;
-      lastFail = result.fail;
-      if (result.fail.status !== 400) break;
+    function grokHopsFor(imageUrl: string, model: string): Hop[] {
+      const visionUserContent = [
+        { type: 'input_image', image_url: imageUrl, detail: 'low' },
+        { type: 'input_text', text: INSTRUCTIONS },
+      ];
+      const responsesBase: Record<string, unknown> = {
+        model,
+        store: false,
+        input: [{ role: 'user', content: visionUserContent }],
+      };
+      const chatMessages = [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: imageUrl, detail: 'low' } },
+          { type: 'text', text: INSTRUCTIONS },
+        ],
+      }];
+      return [
+        {
+          hop: 'responses',
+          url: 'https://api.x.ai/v1/responses',
+          payload: {
+            ...responsesBase,
+            text: { format: { type: 'json_object' } },
+            reasoning: { effort: 'low' },
+          },
+        },
+        {
+          hop: 'responses-no-reasoning',
+          url: 'https://api.x.ai/v1/responses',
+          payload: {
+            ...responsesBase,
+            text: { format: { type: 'json_object' } },
+          },
+        },
+        {
+          hop: 'responses-plain',
+          url: 'https://api.x.ai/v1/responses',
+          payload: { ...responsesBase },
+        },
+        {
+          hop: 'chat',
+          url: 'https://api.x.ai/v1/chat/completions',
+          payload: {
+            model,
+            messages: chatMessages,
+            response_format: { type: 'json_object' },
+          },
+        },
+        {
+          hop: 'chat-plain',
+          url: 'https://api.x.ai/v1/chat/completions',
+          payload: { model, messages: chatMessages },
+        },
+      ];
     }
-    if ('fail' in result) return failPayload(lastFail);
 
-    const data = await result.ok.json();
+    async function runHopChain(hops: Hop[]): Promise<{ ok: Response } | { fail: HopFail }> {
+      let lastFail: HopFail = { hop: 'init', status: 0, error: 'no hop ran' };
+      for (const step of hops) {
+        const hopResult = await fetchGrok(step.hop, step.url, step.payload);
+        if ('ok' in hopResult) return hopResult;
+        lastFail = hopResult.fail;
+        if (hopResult.fail.status !== 400) return { fail: lastFail };
+      }
+      return { fail: lastFail };
+    }
+
+    const imageSources: { label: string; url: string }[] = [];
+    if (signedImageUrl) imageSources.push({ label: 'signed-url', url: signedImageUrl });
+    if (image && image !== signedImageUrl) imageSources.push({ label: 'data-url', url: image });
+    else if (!imageSources.length && image) imageSources.push({ label: 'data-url', url: image });
+
+    console.log('extract-orders grok image', {
+      build: EXTRACT_ORDERS_BUILD,
+      imageChars: image.length,
+      sources: imageSources.map((s) => s.label),
+    });
+
+    let lastFail: HopFail = { hop: 'init', status: 0, error: 'no vision attempt' };
+    let grokOk: Response | null = null;
+    outer:
+    for (const source of imageSources) {
+      for (const model of VISION_MODELS) {
+        const chain = await runHopChain(grokHopsFor(source.url, model));
+        if ('ok' in chain) {
+          grokOk = chain.ok;
+          break outer;
+        }
+        lastFail = chain.fail;
+        console.error('extract-orders vision fail', {
+          source: source.label,
+          model,
+          hop: lastFail.hop,
+          status: lastFail.status,
+        });
+        if (lastFail.status !== 400) break outer;
+      }
+    }
+
+    if (storedPath) {
+      admin.storage.from('order-screenshots').remove([storedPath]).catch(() => {});
+    }
+
+    if (!grokOk) return failPayload(lastFail);
+
+    const data = await grokOk.json();
     const extracted = ordersFromGrok(data);
     if (!extracted.raw.trim() && !extracted.orders.length) {
       return json({

@@ -322,8 +322,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.12 = Grok vision retry chain + ~200KB crop for xAI.
-const APP_VERSION = 'beta 2.0.12';
+// Bump x on each PR. beta 2.0.13 = signed Storage URL to Grok + vision model fallback.
+const APP_VERSION = 'beta 2.0.13';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -2325,13 +2325,19 @@ function dataUrlToJpegBlob(dataUrl) {
 }
 function formatExtractError(body, fallback, httpStatus) {
   const code = body && body.code;
-  const message = (body && (body.message || body.error)) || fallback;
+  let message = (body && (body.message || body.error)) || fallback;
   const bits = [];
   if (body && body.hop) bits.push(body.hop);
   if (body && body.grok_status) bits.push('http ' + body.grok_status);
-  if (body && body.grok_error) bits.push(String(body.grok_error).slice(0, 80));
+  if (body && body.grok_error) {
+    const ge = String(body.grok_error).slice(0, 120);
+    if (ge && !message.includes(ge.slice(0, 48))) bits.push(ge);
+  }
   if (body && body.detail) bits.push(String(body.detail).slice(0, 120));
   const tail = bits.length ? ' (' + bits.join(' · ') + ')' : '';
+  if (code === 'upstream') {
+    return message + (message.includes('(hop:') ? '' : tail);
+  }
   if (httpStatus === 400 && code) return '[' + code + '] ' + message + tail;
   if (code) return message + ' (' + [code].concat(bits).join(' · ') + ')';
   return message + tail;
@@ -2432,13 +2438,24 @@ async function extractOrdersFromPhoto(image) {
   }
   try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
   if (body.code && body.code !== 'ok' && body.code !== 'empty' && body.message) {
-    return { orders: body.orders || [], code: body.code, message: body.message, detail: body.detail || '' };
+    return {
+      orders: body.orders || [],
+      code: body.code,
+      message: body.message,
+      detail: body.detail || '',
+      hop: body.hop || '',
+      grok_status: body.grok_status,
+      grok_error: body.grok_error || ''
+    };
   }
   return {
     orders: (body && body.orders) || [],
     code: (body && body.code) || '',
     message: (body && body.message) || '',
-    detail: (body && body.detail) || ''
+    detail: (body && body.detail) || '',
+    hop: (body && body.hop) || '',
+    grok_status: body && body.grok_status,
+    grok_error: (body && body.grok_error) || ''
   };
 }
 function resetOrderImport() {
