@@ -172,7 +172,7 @@ label { display:block; font-size:.8rem; color:var(--dim); margin-top:12px; }
 .tips-close { background:none; border:none; color:var(--dim); font-size:1.5rem; line-height:1; width:44px; height:44px; cursor:pointer; }
 .tips-close:hover, .tips-close:focus { color:var(--accent); outline:none; }
 .tips-body { flex:1; min-height:0; overflow-y:auto; display:flex; padding:8px 24px 12px; }
-.tips-body.tips-center { align-items:center; justify-content:center; }
+.tips-body.tips-center { align-items:center; justify-content:safe center; }
 .tips-body.tips-start { align-items:flex-start; justify-content:center; }
 .tips-card { width:100%; max-width:440px; text-align:center; }
 .tips-logo { display:block; margin:0 auto 8px; }
@@ -198,6 +198,14 @@ label { display:block; font-size:.8rem; color:var(--dim); margin-top:12px; }
 .tips-actions { display:flex; gap:10px; }
 .tips-actions .btn { margin-top:0; width:auto; flex:1; }
 .tips-actions .btn:disabled { opacity:.38; cursor:default; }
+.tips-ask { margin-top:18px; font-size:1.05rem; font-weight:650; }
+.tips-choice { display:flex; gap:10px; margin-top:10px; }
+.tips-choice .btn { margin-top:0; width:auto; flex:1; }
+.tips-choice .btn[aria-pressed="true"] { box-shadow:0 0 0 3px #d5dced; }
+.tips-import { margin-top:16px; text-align:left; background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px 16px 16px; box-shadow:var(--shadow); }
+.tips-import h3 { font-size:1.05rem; font-weight:650; }
+.tips-import .btn { margin-top:10px; }
+.tips-import-note { margin-top:12px; font-size:.9rem; line-height:1.4; color:#1b7f3a; }
 .heard-label { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:#38539A; font-weight:700; margin-bottom:6px; }
 .heard-actions { display:flex; gap:8px; margin-top:10px; }
 .heard-actions .btn { width:auto; margin:0; padding:8px 16px; font-size:.9rem; }
@@ -3757,11 +3765,14 @@ async function refreshLastContact(customerId) {
 }
 
 
-function showImportOptions() {
-  openModal(`<button class="modal-close" onclick="closeModal()">×</button><h3>Import</h3>
+function customerImportControlHtml() {
+  return `<h3>Import</h3>
     <button class="btn" onclick="pickFile('csv')">CSV file</button>
     <button class="btn ghost" onclick="pickFile('vcf')">vCard (.vcf) file</button>
-    <input type="file" id="import-file" style="display:none" onchange="handleImport(event)">`);
+    <input type="file" id="import-file" style="display:none" onchange="handleImport(event)">`;
+}
+function showImportOptions() {
+  openModal(`<button class="modal-close" onclick="closeModal()">×</button>` + customerImportControlHtml());
 }
 function pickFile(type) {
   const input = document.getElementById('import-file');
@@ -3773,14 +3784,14 @@ async function handleImport(event) {
   const file = event.target.files[0];
   if (!file) return;
   const text = await file.text();
-  closeModal();
+  if (!event.target.closest('#tips-workflow')) closeModal();
   if ((event.target.dataset.kind || '') === 'vcf' || file.name.endsWith('.vcf')) await importVcf(text);
   else await importCsv(text);
   event.target.value = '';
 }
 async function importCsv(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) { await addMessage('Import file is empty.'); return; }
+  if (lines.length < 2) { await addMessage('Import file is empty.'); rememberTipsImport('Import file is empty.'); return; }
   const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
   const idx = name => headers.findIndex(h => h.includes(name));
   let added = 0;
@@ -3797,7 +3808,9 @@ async function importCsv(text) {
     }));
     if (!error && data) { customers.push(data); added++; }
   }
-  await addMessage(`Imported ${added} customer${added === 1 ? '' : 's'}.`);
+  const importedNote = `Imported ${added} customer${added === 1 ? '' : 's'}.`;
+  await addMessage(importedNote);
+  rememberTipsImport(importedNote);
   if (currentView === 'customers') renderCustomers();
 }
 async function importVcf(text) {
@@ -3816,7 +3829,9 @@ async function importVcf(text) {
     }));
     if (!error && data) { customers.push(data); added++; }
   }
-  await addMessage(`Imported ${added} contact${added === 1 ? '' : 's'} from vCard.`);
+  const importedNote = `Imported ${added} contact${added === 1 ? '' : 's'} from vCard.`;
+  await addMessage(importedNote);
+  rememberTipsImport(importedNote);
   if (currentView === 'customers') renderCustomers();
 }
 function exportData() {
@@ -3836,9 +3851,13 @@ function exportData() {
 // Full-screen getting started. Opens on every signed-in load and from the header ?.
 // Dismiss is not stored, so the next visit shows it again from the start.
 let tipsWorkflowStep = 0;
+let tipsImportNow = null;
+let tipsImportNote = '';
 
 function tipsWorkflow() {
   tipsWorkflowStep = 0;
+  tipsImportNow = null;
+  tipsImportNote = '';
   let root = document.getElementById('tips-workflow');
   if (!root) {
     root = document.createElement('div');
@@ -3855,6 +3874,12 @@ function tipsWorkflow() {
       if (e.key === 'Escape' && document.getElementById('tips-workflow')) closeTipsWorkflow();
     });
   }
+  paintTipsWorkflow();
+}
+
+function rememberTipsImport(text) {
+  if (!document.getElementById('tips-workflow') || tipsWorkflowStep !== 1 || tipsImportNow !== true) return;
+  tipsImportNote = String(text || '');
   paintTipsWorkflow();
 }
 
@@ -3875,9 +3900,22 @@ function tipsWorkflowBody(step) {
   }
   if (step === 1) {
     const hops = ['Login to Amway', 'Business Center', 'Customer List', 'Export All'];
-    return '<h2 id="tips-title">Import your customers.</h2>'
+    const yesOn = tipsImportNow === true;
+    const noOn = tipsImportNow === false;
+    let html = '<h2 id="tips-title">Import your customers.</h2>'
       + '<p class="tips-kicker">How to</p>'
-      + '<ol class="tips-path">' + hops.map(h => '<li>' + h + '</li>').join('') + '</ol>';
+      + '<ol class="tips-path">' + hops.map(h => '<li>' + h + '</li>').join('') + '</ol>'
+      + '<p class="tips-ask" id="tips-import-ask">Would you like to import now?</p>'
+      + '<div class="tips-choice" role="group" aria-labelledby="tips-import-ask">'
+      + '<button type="button" class="btn ghost" id="tips-import-no" aria-pressed="' + (noOn ? 'true' : 'false') + '">No</button>'
+      + '<button type="button" class="btn" id="tips-import-yes" aria-pressed="' + (yesOn ? 'true' : 'false') + '">Yes</button>'
+      + '</div>';
+    if (yesOn) {
+      html += '<div class="tips-import">' + customerImportControlHtml()
+        + (tipsImportNote ? '<p class="tips-import-note">' + esc(tipsImportNote) + '</p>' : '')
+        + '</div>';
+    }
+    return html;
   }
   if (step === 2) {
     return '<h2 id="tips-title">Upload customers into CustomerCircle.</h2>'
@@ -3923,6 +3961,20 @@ function paintTipsWorkflow() {
     tipsWorkflowStep++;
     paintTipsWorkflow();
   };
+  const importYes = root.querySelector('#tips-import-yes');
+  const importNo = root.querySelector('#tips-import-no');
+  if (importYes) importYes.onclick = () => {
+    if (tipsImportNow === true) return;
+    tipsImportNow = true;
+    paintTipsWorkflow();
+  };
+  if (importNo) importNo.onclick = () => {
+    if (tipsImportNow === false) return;
+    tipsImportNow = false;
+    paintTipsWorkflow();
+  };
+  const importPanel = root.querySelector('.tips-import');
+  if (importPanel) importPanel.scrollIntoView({ block: 'nearest' });
   if (!root.hasAttribute('tabindex')) root.tabIndex = -1;
   root.focus({ preventScroll: true });
 }
