@@ -65,10 +65,17 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-section-head { display:flex; justify-content:space-between; align-items:center; margin:8px 0 10px; }
 .home-section-head h3 { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; }
 .home-section-head button { background:none; border:none; color:var(--accent); font-size:.8rem; font-weight:600; cursor:pointer; padding:0; }
-.home-recent { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:16px; -webkit-overflow-scrolling:touch; }
-.home-recent-card { flex-shrink:0; min-width:72px; padding:10px 8px; text-align:center; background:#fff; border:1px solid var(--border); border-radius:14px; font-size:.78rem; font-weight:600; cursor:pointer; box-shadow:var(--shadow); }
+.home-activity { background:#fff; border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin-bottom:8px; box-shadow:var(--shadow); }
+.home-activity.clickable { cursor:pointer; }
+.home-activity-top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.home-activity-who { min-width:0; }
+.home-activity-who strong { font-weight:650; }
+.home-activity-date { color:var(--dim); font-size:.8rem; flex-shrink:0; }
+.home-activity-note { color:var(--dim); font-size:.85rem; margin-top:4px; line-height:1.35; }
+#home-potd-slot { margin-top:8px; }
 #home-potd-slot .product-tile { margin:0; }
 #chat-composer-holder { display:none; }
+#chat-composer { position:relative; }
 #app-chat-dock { display:none; flex-direction:column; flex-shrink:0; position:relative; z-index:1; }
 body.in #app-chat-dock { display:flex; }
 #chat-sheet-peek { display:flex; gap:10px; padding:10px 16px 16px; border-top:1px solid var(--border); background:rgba(247,247,248,.96); align-items:center; }
@@ -129,12 +136,17 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .message.bot strong { color:var(--accent); }
 .message.bot a.who { color:var(--accent); font-weight:650; text-decoration:none; cursor:pointer; }
 .message.bot a.who:hover { text-decoration:underline; }
-.quick-actions { display:flex; flex-wrap:wrap; gap:8px; padding:8px 16px; flex-shrink:0; }
-.chip { background:#fff; border:1px solid var(--border); border-radius:20px; padding:8px 14px; font-size:.82rem; color:var(--accent); cursor:pointer; box-shadow:var(--shadow); }
-.input-area { display:flex; gap:10px; padding:12px 16px 24px; border-top:1px solid var(--border); flex-shrink:0; background:rgba(247,247,248,.96); }
-.input-area input { flex:1; border:1px solid var(--border); border-radius:22px; padding:13px 18px; font-size:1rem; outline:none; }
-.input-area button, .btn { background:var(--accent); color:#fff; border:none; cursor:pointer; }
-.input-area button { border-radius:50%; width:46px; height:46px; font-size:1.2rem; }
+.input-area { display:flex; gap:8px; align-items:center; position:relative; padding:12px 16px 24px; border-top:1px solid var(--border); flex-shrink:0; background:rgba(247,247,248,.96); }
+.input-area input { flex:1; border:1px solid var(--border); border-radius:22px; padding:13px 16px; font-size:1rem; outline:none; min-width:0; }
+.input-area input::placeholder { color:#b4b4bb; font-weight:400; }
+.btn { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+#chat-send { background:var(--accent); color:#fff; border:none; cursor:pointer; border-radius:50%; width:46px; height:46px; font-size:1.2rem; flex-shrink:0; }
+.chat-plus { width:32px; height:32px; flex-shrink:0; border-radius:50%; border:1px solid var(--border); background:#fff; color:#8e8e93; font-size:1.25rem; line-height:1; padding:0; cursor:pointer; }
+.chat-plus[aria-expanded="true"] { color:var(--accent); border-color:var(--accent); }
+.helper-pop { position:absolute; left:10px; right:10px; bottom:118px; max-height:calc(100% - 132px); background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow); overflow-y:auto; z-index:8; padding:4px 0 8px; }
+.helper-label { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:#8e8e93; padding:10px 14px 4px; }
+.helper-row { display:block; width:100%; text-align:left; background:none; border:none; color:inherit; font:inherit; font-size:.9rem; line-height:1.35; padding:10px 14px; cursor:pointer; }
+.helper-row:hover, .helper-row:active { background:#f3f4f8; }
 .btn { border-radius:12px; padding:14px; width:100%; font-size:1rem; font-weight:550; margin-top:10px; }
 .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
 .list-view { flex:1; overflow-y:auto; padding:16px; }
@@ -190,7 +202,7 @@ body.in #app { display:flex; }
   #home-view .home-scroll { width:100%; }
   #app-chat-dock { width:100%; max-width:760px; margin:0 auto; }
   body.chat-sheet-open #chat-sheet-backdrop { position:absolute; inset:0; z-index:8; }
-  body.chat-sheet-open #chat-sheet-panel { position:absolute; left:0; right:0; bottom:0; max-height:min(88vh,100%); z-index:9; }
+  body.chat-sheet-open #chat-sheet-panel { position:absolute; left:0; right:0; bottom:0; min-height:min(70vh, 620px); max-height:min(88vh, 100%); z-index:9; }
   #customer-pane { display:block; grid-column:3; grid-row:1; min-height:0; overflow:auto; background:#fff; border-left:1px solid var(--border); z-index:2; }
   #customer-pane-body { padding:8px 18px 28px; }
   .input-area { padding-bottom:16px; }
@@ -249,30 +261,28 @@ body.in #app { display:flex; }
         <button type="button" onclick="showView('followup')">See all</button>
       </div>
       <div id="home-followup-list"></div>
-      <div class="home-section-head"><h3>Recent</h3></div>
-      <div class="home-recent" id="home-recent"></div>
+      <div class="home-section-head">
+        <h3>Recent activity</h3>
+        <button type="button" id="home-activity-toggle" hidden onclick="toggleHomeActivity()">Show all</button>
+      </div>
+      <div id="home-activity-list"></div>
       <div id="home-potd-slot"></div>
     </div>
   </div>
   <div id="chat-composer-holder">
     <div id="chat-composer" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div id="helper-pop" class="helper-pop" hidden></div>
       <div class="chat-container" id="chat">
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.0</span>
+        <span id="app-version">Version beta 2.1.1</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
-      <div class="quick-actions" id="quick-actions">
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Add customer '">+ Customer</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Called '">Log activity</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Set reminder '">Set reminder</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Who needs attention'">Who needs attention</button>
-      </div>
-      <div id="quick-toggle" onclick="toggleQuick()" style="text-align:center;padding:2px 0 6px;color:#8e8e93;font-size:.75rem;cursor:pointer;">▼ hide actions</div>
       <div class="input-area">
-        <input id="chat-input" type="text" placeholder="Type a command..." autocomplete="off">
-        <button onclick="sendMessage()">➤</button>
+        <button type="button" id="chat-plus" class="chat-plus" aria-label="What I can ask" aria-expanded="false" onclick="toggleHelper()">+</button>
+        <input id="chat-input" type="text" placeholder="how can I help you?" autocomplete="off">
+        <button type="button" id="chat-send" onclick="sendMessage()" aria-label="Send">➤</button>
       </div>
     </div>
     <div id="product-tile" class="product-tile">
@@ -302,7 +312,7 @@ body.in #app { display:flex; }
       <div id="chat-sheet-mount"></div>
     </div>
     <div id="chat-sheet-peek">
-      <input type="text" id="chat-peek-input" placeholder="Ask or log…" readonly onclick="openChatSheet(true)" autocomplete="off">
+      <input type="text" id="chat-peek-input" placeholder="how can I help you?" readonly onclick="openChatSheet(true)" autocomplete="off">
       <button type="button" class="btn ghost" style="width:auto;padding:10px 14px;margin:0;border-radius:50%;min-width:46px;" onclick="openChatSheet(true)">➤</button>
     </div>
   </div>
@@ -322,8 +332,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.0.13 = signed Storage URL to Grok + vision model fallback.
-const APP_VERSION = 'beta 2.0.13';
+// Bump x on each PR. beta 2.1.1 = + helper list in the chat composer.
+const APP_VERSION = 'beta 2.1.1';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -452,7 +462,8 @@ let sharedSession = null;
 let orderImport = null;
 let uploadNotice = '';
 let pending = null;
-let quickOpen = true;
+let helperOpen = false;
+let homeActivityExpanded = false;
 let chatUiCleared = false;
 let pendingReminderDoneId = null;
 const SCHEMA_CACHE_COL = /Could not find the '([^']+)' column of '([^']+)'/i;
@@ -530,18 +541,14 @@ function bindChrome() {
   document.querySelectorAll('label.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => showView(btn.getAttribute('for').replace('tab-', '')));
   });
-  const quick = document.getElementById('quick-actions');
   bindHomeKpiTips();
-  if (quick && !quick.dataset.bound) {
-    quick.dataset.bound = '1';
-    quick.onclick = e => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      if (btn.dataset.special === 'log') { showActivityMenu(); return; }
-      const input = document.getElementById('chat-input');
-      input.value = btn.dataset.fill || '';
-      input.focus();
-    };
+  if (!document.body.dataset.helperBound) {
+    document.body.dataset.helperBound = '1';
+    document.addEventListener('click', (e) => {
+      if (!helperOpen) return;
+      if (e.target.closest('#helper-pop') || e.target.closest('#chat-plus')) return;
+      closeHelper();
+    });
   }
 }
 bindChrome();
@@ -798,7 +805,7 @@ async function boot() {
       { id: 'a1', customer_id: '1', date: today(), type: 'Call', notes: 'Talked about samples' },
       { id: 'a5', customer_id: '1', date: addDays(-12), type: 'Purchase', notes: 'Monthly order' },
       { id: 'a2', customer_id: '2', date: addDays(-21), type: 'Text', notes: 'Checked in' },
-      { id: 'a6', customer_id: '2', date: addDays(-5), type: 'Purchase', notes: 'Reorder' },
+      { id: 'a6', customer_id: '2', date: addDays(-5), type: 'Purchase', notes: 'Reorder', order_number: '110259366', amount: 204.89, pv: 40.1 },
       { id: 'a3', customer_id: '3', date: addDays(-2), type: 'Email', notes: 'Follow-up on order' },
       { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' }
     ];
@@ -810,7 +817,7 @@ async function boot() {
     rememberTableColumns('reminders', reminders);
     document.getElementById('login-screen').style.display = 'none';
     document.body.classList.add('in'); document.getElementById('app').style.display = '';
-    renderQuick();
+    renderHelper();
     await addMessage('Welcome back McKinley', 'bot', false, false);
     await addMessage('Called Sarah Johnson about samples', 'user', false, false);
     await addMessage('Logged <strong>Call</strong> for Sarah Johnson: Talked about samples.', 'bot', true, false);
@@ -825,7 +832,7 @@ async function boot() {
   document.getElementById('login-screen').style.display = 'none';
   document.body.classList.add('in'); document.getElementById('app').style.display = '';
   await loadData();
-  renderQuick();
+  renderHelper();
   await restoreChat();
   syncChatComposerPlacement();
   showView('home');
@@ -1229,15 +1236,50 @@ function closeChatSheet() {
   document.body.classList.remove('chat-sheet-open');
   syncChatComposerPlacement();
 }
-function recentCustomersHome(limit) {
-  const n = limit || 8;
-  const scored = customers.map(c => {
-    const last = lastContactForCustomer(c.id);
-    const d = (last && last.date) || c.last_contact || '';
-    return { c, d };
-  }).filter(x => x.d).sort((a, b) => b.d.localeCompare(a.d));
-  const rest = customers.filter(c => !scored.some(x => x.c.id === c.id)).sort((a, b) => a.name.localeCompare(b.name));
-  return scored.slice(0, n).map(x => x.c).concat(rest.slice(0, Math.max(0, n - scored.length)));
+function activitiesNewestFirst() {
+  return activities.map((a, i) => ({ a, i })).sort((x, y) => {
+    const dx = String(y.a.date || '').localeCompare(String(x.a.date || ''));
+    if (dx) return dx;
+    const cx = String(y.a.created_at || '').localeCompare(String(x.a.created_at || ''));
+    if (cx) return cx;
+    return x.i - y.i;
+  }).map(x => x.a);
+}
+function homeActivityRowHtml(a) {
+  const person = customerById(a.customer_id);
+  const name = person ? person.name : 'Unknown';
+  const note = String(a.notes || '').trim();
+  const open = person ? ` class="home-activity clickable" onclick="openCard('${esc(a.customer_id)}')"` : ' class="home-activity"';
+  return `<div${open}>
+    <div class="home-activity-top">
+      <div class="home-activity-who"><strong>${esc(name)}</strong><span class="badge">${esc(a.type || 'Activity')}</span></div>
+      <span class="home-activity-date">${formatDate(a.date)}</span>
+    </div>
+    ${note ? `<div class="home-activity-note">${esc(note)}</div>` : ''}
+  </div>`;
+}
+function renderHomeActivity() {
+  const list = document.getElementById('home-activity-list');
+  const toggle = document.getElementById('home-activity-toggle');
+  if (!list) return;
+  const sorted = activitiesNewestFirst();
+  if (!sorted.length) {
+    list.innerHTML = '<div class="empty" style="padding:28px 12px;">No activity logged yet.</div>';
+    if (toggle) { toggle.hidden = true; toggle.setAttribute('aria-expanded', 'false'); }
+    return;
+  }
+  const shown = homeActivityExpanded ? sorted : sorted.slice(0, 10);
+  list.innerHTML = shown.map(homeActivityRowHtml).join('');
+  if (toggle) {
+    const more = sorted.length > 10;
+    toggle.hidden = !more;
+    toggle.textContent = homeActivityExpanded ? 'Show less' : 'Show all';
+    toggle.setAttribute('aria-expanded', homeActivityExpanded ? 'true' : 'false');
+  }
+}
+function toggleHomeActivity() {
+  homeActivityExpanded = !homeActivityExpanded;
+  renderHomeActivity();
 }
 function followUpReminderCardHtml(r) {
   const c = customerById(r.customer_id);
@@ -1284,13 +1326,7 @@ function renderHome() {
       ? open.map(followUpReminderCardHtml).join('')
       : '<div class="empty" style="padding:28px 12px;">Nothing due on your reminders. See Follow up for going quiet.</div>';
   }
-  const recentEl = document.getElementById('home-recent');
-  const recent = recentCustomersHome(8);
-  if (recentEl) {
-    recentEl.innerHTML = recent.length
-      ? recent.map(c => `<div class="home-recent-card" onclick="openCard('${c.id}')">${esc(c.name.split(' ')[0])}</div>`).join('')
-      : '<span style="color:var(--dim);font-size:.85rem;">No customers yet.</span>';
-  }
+  renderHomeActivity();
   mountPotdOnHome();
   renderProductTile();
 }
@@ -1399,21 +1435,77 @@ function openProductOfDay() {
     <a class="btn" style="display:block;text-align:center;text-decoration:none;" href="${p.url}" target="_blank" rel="noopener">View on Amway.com</a>`);
 }
 
-function renderQuick() {
-  const actions = [
-    ['+ Customer', 'Add customer '],
-    ['Log activity', null],
-    ['Set reminder', 'Set reminder '],
-    ['Who needs attention', 'Who needs attention']
-  ];
-  document.getElementById('quick-actions').innerHTML = actions.map(([label, fill]) =>
-    `<button type="button" class="chip" data-fill="${fill || ''}" data-special="${label === 'Log activity' ? 'log' : ''}">${label}</button>`
-  ).join('');
+const HELPER_ITEMS = [
+  { group: 'Ask', label: 'When did I last contact…', fill: 'When did I last contact ' },
+  { group: 'Ask', label: 'Who have I talked to this week?', send: 'Who have I talked to this week?' },
+  { group: 'Ask', label: 'Who haven’t I contacted in 30 days?', send: 'Who haven’t I contacted in 30 days?' },
+  { group: 'Ask', label: 'What reminders are due today?', send: 'What reminders are due today?' },
+  { group: 'Ask', label: 'What’s coming up this week?', send: 'What’s coming up this week?' },
+  { group: 'Ask', label: 'How did I meet…', fill: 'How did I meet ' },
+  { group: 'Ask', label: 'How does … prefer to be contacted?', fill: 'How does  prefer to be contacted?', caret: 9 },
+  { group: 'Ask', label: 'Is … a prospect or a customer?', fill: 'Is  a prospect or a customer?', caret: 3 },
+  { group: 'Ask', label: 'Who are my Amway members?', send: 'Who are my Amway members?' },
+  { group: 'Ask', label: 'When is …’s membership anniversary?', fill: 'When is  membership anniversary?', caret: 8 },
+  { group: 'Ask', label: 'What did … buy, and what was the PV?', fill: 'What did  buy, and what was the PV?', caret: 9 },
+  { group: 'Ask', label: 'Which orders did I log this month?', send: 'Which orders did I log this month?' },
+  { group: 'Ask', label: 'Who became a customer this month?', send: 'Who became a customer this month?' },
+  { group: 'Ask', label: 'Which prospects have I not followed up with?', send: 'Which prospects have I not followed up with?' },
+  { group: 'Ask', label: 'What did I log for … last time?', fill: 'What did I log for ' },
+  { group: 'Log', label: 'Add', fill: 'Add customer ' },
+  { group: 'Log', label: 'Called', fill: 'Called ' },
+  { group: 'Log', label: 'Texted', fill: 'Texted ' },
+  { group: 'Log', label: 'Emailed', fill: 'Emailed ' },
+  { group: 'Log', label: 'Met', fill: 'Met with ' },
+  { group: 'Log', label: 'Bought', fill: 'Bought ' },
+  { group: 'Log', label: 'Sampled', fill: 'Sampled ' },
+  { group: 'Log', label: 'Followed up', fill: 'Followed up ' },
+  { group: 'Log', label: 'Reminder', fill: 'Set reminder ' },
+  { group: 'Log', label: 'Share', fill: 'Share with ' }
+];
+function renderHelper() {
+  const pop = document.getElementById('helper-pop');
+  if (!pop || pop.dataset.ready) return;
+  let group = '';
+  pop.innerHTML = HELPER_ITEMS.map((item, i) => {
+    const head = item.group !== group ? (group = item.group, '<div class="helper-label">' + esc(item.group) + '</div>') : '';
+    return head + '<button type="button" class="helper-row" data-helper="' + i + '">' + esc(item.label) + '</button>';
+  }).join('');
+  pop.dataset.ready = '1';
+  pop.onclick = (e) => {
+    const row = e.target.closest('[data-helper]');
+    if (!row) return;
+    pickHelper(Number(row.getAttribute('data-helper')));
+  };
 }
-function toggleQuick() {
-  quickOpen = !quickOpen;
-  document.getElementById('quick-actions').style.display = quickOpen ? 'flex' : 'none';
-  document.getElementById('quick-toggle').textContent = quickOpen ? '▼ hide actions' : '▲ show actions';
+function toggleHelper() {
+  renderHelper();
+  helperOpen = !helperOpen;
+  const pop = document.getElementById('helper-pop');
+  const btn = document.getElementById('chat-plus');
+  if (pop) pop.hidden = !helperOpen;
+  if (btn) btn.setAttribute('aria-expanded', helperOpen ? 'true' : 'false');
+}
+function closeHelper() {
+  helperOpen = false;
+  const pop = document.getElementById('helper-pop');
+  const btn = document.getElementById('chat-plus');
+  if (pop) pop.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function pickHelper(i) {
+  const item = HELPER_ITEMS[i];
+  closeHelper();
+  const input = document.getElementById('chat-input');
+  if (!input || !item) return;
+  if (item.send) {
+    input.value = item.send;
+    sendMessage();
+    return;
+  }
+  input.value = item.fill || '';
+  input.focus();
+  const caret = item.caret == null ? input.value.length : item.caret;
+  try { input.setSelectionRange(caret, caret); } catch (e) {}
 }
 function showActivityMenu() {
   const opts = ['Called', 'Texted', 'Emailed', 'Met with', 'Purchased', 'Sampled', 'Followed up', 'Open contact'];
@@ -1429,6 +1521,111 @@ function pickActivity(label) {
 
 const OUTREACH_TYPES = new Set(['Call', 'Text', 'Email', 'Meeting', 'Follow-up']);
 const LOGGED_TYPES = new Set(['Call', 'Text', 'Email', 'Meeting', 'Purchase', 'Sample', 'Follow-up', 'Note']);
+const QUERY_KINDS = new Set([
+  'reached_in_range', 'last_contact', 'last_activity_detail', 'activity_count', 'customer_count',
+  'reach_count', 'never_contacted', 'not_contacted_in', 'reminders_due', 'reminder_for',
+  'customer_info', 'coming_up', 'customer_type', 'amway_members', 'amway_member_status',
+  'membership_anniversary', 'purchases_for', 'orders_in_range', 'became_customers', 'prospects_no_followup'
+]);
+
+function normalizeQuestion(text) {
+  let t = String(text || '')
+    .replace(/[\u2018\u2019\u2032`]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const swaps = [
+    [/\bwhat's\b/gi, 'what is'],
+    [/\bwhats\b/gi, 'what is'],
+    [/\bwhere's\b/gi, 'where is'],
+    [/\bwhen's\b/gi, 'when is'],
+    [/\bhow'd\b/gi, 'how did'],
+    [/\bwhere'd\b/gi, 'where did'],
+    [/\bwho'd\b/gi, 'who did'],
+    [/\bhaven't\b/gi, "haven't"],
+    [/\bhavent\b/gi, "haven't"]
+  ];
+  swaps.forEach(([re, to]) => { t = t.replace(re, to); });
+  return t;
+}
+
+function isWriteCommand(text) {
+  const spoken = normalizeUtterance(normalizeQuestion(text));
+  return /^(add\b|called\b|texted\b|emailed\b|met with\b|purchased\b|bought\b|sampled\b|followed up\b|follow-up\b|log\b|remind\b|set reminder\b|check in\b|open contact\b|share with\b|suggest\b)/i.test(spoken);
+}
+
+function cleanCapturedName(raw) {
+  return String(raw || '')
+    .replace(/[?.!,]+$/g, '')
+    .replace(/\b(?:'s|’s)\b/g, '')
+    .replace(/\s+(?:last time|the last time|this week|this month|today|yesterday|please|thanks|thank you)$/i, '')
+    .replace(/^(?:my|the|our|a)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rejectCapturedName(name) {
+  return !name || /^(i|we|me|someone|somebody|anybody|anyone|something|everybody|everyone|people|customers?|prospects?|members?)$/i.test(name);
+}
+
+function weekBounds(which) {
+  const t = today();
+  const day = new Date(t + 'T12:00:00').getDay();
+  const startThis = addDaysFrom(t, -day);
+  const endThis = addDaysFrom(startThis, 6);
+  if (which === 'next') {
+    const start = addDaysFrom(endThis, 1);
+    return { start, end: addDaysFrom(start, 6), label: 'next week' };
+  }
+  return { start: startThis, end: endThis, label: 'this week' };
+}
+
+function comingUpWindow(text) {
+  const lower = normalizeQuestion(text).toLowerCase();
+  if (/\bnext week\b/.test(lower)) return weekBounds('next');
+  if (/\btoday\b/.test(lower) && !/\bweek\b/.test(lower)) return { start: today(), end: today(), label: 'today' };
+  const w = weekBounds('this');
+  return { start: today(), end: w.end < today() ? today() : w.end, label: 'this week' };
+}
+
+function formatDateWithYear(d) {
+  if (!d) return '—';
+  return new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatMoney(amount) {
+  if (amount == null || amount === '') return null;
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return null;
+  return '$' + n.toFixed(2);
+}
+
+function formatPv(pv) {
+  if (pv == null || pv === '') return null;
+  const n = Number(pv);
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return String(rounded) + ' PV';
+}
+
+function nextYearlyAnniversary(startStr, refStr) {
+  const start = String(startStr).slice(0, 10);
+  const ref = refStr || today();
+  const parts = start.split('-').map(Number);
+  const refParts = ref.split('-').map(Number);
+  if (parts.length < 3 || refParts.length < 3) return null;
+  const sm = parts[1];
+  const sd = parts[2];
+  const ry = refParts[0];
+  const dim = new Date(ry, sm, 0).getDate();
+  let candidate = ry + '-' + String(sm).padStart(2, '0') + '-' + String(Math.min(sd, dim)).padStart(2, '0');
+  if (candidate < ref) {
+    const ny = ry + 1;
+    const dim2 = new Date(ny, sm, 0).getDate();
+    candidate = ny + '-' + String(sm).padStart(2, '0') + '-' + String(Math.min(sd, dim2)).padStart(2, '0');
+  }
+  return candidate;
+}
 
 function activityTypesForQuery(text) {
   const lower = text.toLowerCase();
@@ -1458,38 +1655,42 @@ function parseInactiveDays(text) {
 }
 
 function parseTimeRange(text) {
-  const lower = text.toLowerCase();
+  const lower = normalizeQuestion(text).toLowerCase();
   const end = today();
-  let start = addDays(-6);
-  let label = 'the past week';
-  if (/\btoday\b/.test(lower)) { start = end; label = 'today'; }
-  else if (/\byesterday\b/.test(lower)) { start = addDays(-1); label = 'yesterday'; }
-  else if (/\b(this month)\b/.test(lower)) {
-    const d = new Date();
-    start = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
-    label = 'this month';
-  } else if (/\b(past|last)\s+week\b/.test(lower) || /\bpast 7 days\b/.test(lower) || /\blast 7 days\b/.test(lower)) {
-    start = addDays(-6);
-    label = 'the past week';
-  } else {
-    const lastN = lower.match(/\b(?:past|last)\s+(\d+)\s+days?\b/);
-    if (lastN) {
-      const n = Math.min(parseInt(lastN[1], 10) || 7, 365);
-      start = addDays(-(n - 1));
-      label = 'the past ' + n + ' days';
-    }
-    const months = ['january','february','march','april','may','june','july','august','september','october','november','december'];
-    for (let m = 0; m < months.length; m++) {
-      if (new RegExp('\\b' + months[m] + '\\b').test(lower)) {
-        const y = new Date().getFullYear();
-        const last = new Date(y, m + 1, 0);
-        start = y + '-' + String(m + 1).padStart(2, '0') + '-01';
-        const endMo = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(last.getDate()).padStart(2, '0');
-        return { start, end: endMo > end ? end : endMo, label: months[m].charAt(0).toUpperCase() + months[m].slice(1) };
-      }
+  if (/\btoday\b/.test(lower) && !/\bthis week\b/.test(lower) && !/\bthis month\b/.test(lower)) {
+    return { start: end, end, label: 'today' };
+  }
+  if (/\byesterday\b/.test(lower)) {
+    const start = addDays(-1);
+    return { start, end: start, label: 'yesterday' };
+  }
+  if (/\bthis month\b/.test(lower)) {
+    return { start: calendarMonthPrefix() + '-01', end, label: 'this month' };
+  }
+  if (/\bnext week\b/.test(lower)) return weekBounds('next');
+  if (/\bthis week\b/.test(lower)) {
+    const w = weekBounds('this');
+    return { start: w.start, end: end < w.end ? end : w.end, label: 'this week' };
+  }
+  if (/\b(past|last)\s+week\b/.test(lower) || /\bpast 7 days\b/.test(lower) || /\blast 7 days\b/.test(lower)) {
+    return { start: addDays(-6), end, label: 'the past week' };
+  }
+  const lastN = lower.match(/\b(?:past|last)\s+(\d+)\s+days?\b/);
+  if (lastN) {
+    const n = Math.min(parseInt(lastN[1], 10) || 7, 365);
+    return { start: addDays(-(n - 1)), end, label: 'the past ' + n + ' days' };
+  }
+  const months = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+  for (let m = 0; m < months.length; m++) {
+    if (new RegExp('\\b' + months[m] + '\\b').test(lower)) {
+      const y = new Date().getFullYear();
+      const last = new Date(y, m + 1, 0);
+      const start = y + '-' + String(m + 1).padStart(2, '0') + '-01';
+      const endMo = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(last.getDate()).padStart(2, '0');
+      return { start, end: endMo > end ? end : endMo, label: months[m].charAt(0).toUpperCase() + months[m].slice(1) };
     }
   }
-  return { start, end, label };
+  return { start: addDays(-6), end, label: 'the past week' };
 }
 
 function activitiesInRange(start, end, types) {
@@ -1517,17 +1718,99 @@ function lastContactForCustomer(customerId) {
   return c?.last_contact ? { date: c.last_contact, type: null, notes: null } : null;
 }
 
+function lastOutreachForCustomer(customerId) {
+  const acts = activities.filter(a => a.customer_id === customerId && a.date && OUTREACH_TYPES.has(a.type))
+    .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+  return acts[0] || null;
+}
+
+function contactStamp(c) {
+  if (!c) return null;
+  const outreach = lastOutreachForCustomer(c.id);
+  const stamp = c.last_contact ? String(c.last_contact).slice(0, 10) : '';
+  if (outreach && (!stamp || outreach.date >= stamp)) {
+    return { date: outreach.date, type: outreach.type, notes: outreach.notes || '', fromActivity: true };
+  }
+  if (stamp) {
+    const same = outreach && outreach.date === stamp;
+    return { date: stamp, type: same ? outreach.type : null, notes: same ? (outreach.notes || '') : '', fromActivity: !!same };
+  }
+  return null;
+}
+
+function latestLoggedActivity(customerId) {
+  const acts = activities.filter(a => a.customer_id === customerId && a.date)
+    .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+  return acts[0] || null;
+}
+
+function purchaseActivities(customerId) {
+  return activities.filter(a => {
+    if (String(a.type || '').toLowerCase() !== 'purchase' || !a.date) return false;
+    if (customerId && a.customer_id !== customerId) return false;
+    return true;
+  }).sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+}
+
+function purchaseFacts(a) {
+  const bits = [];
+  if (a.order_number) bits.push('receipt ' + esc(a.order_number));
+  const money = formatMoney(a.amount);
+  bits.push(money ? esc(money) : 'amount not logged');
+  const pv = formatPv(a.pv);
+  bits.push(pv ? esc(pv) : 'PV not logged');
+  if (a.notes) bits.push(esc(a.notes));
+  return bits.join(' · ');
+}
+
+function articleType(type) {
+  const word = String(type || '').toLowerCase() === 'follow-up' ? 'follow-up' : String(type || '').toLowerCase();
+  if (!word) return '';
+  return (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;
+}
+
+function resolveNamedCustomer(name) {
+  const cleaned = cleanCapturedName(name);
+  if (rejectCapturedName(cleaned)) return { customer: null, name: cleaned, ambiguous: [] };
+  const exact = customers.find(c => c.name.toLowerCase() === cleaned.toLowerCase());
+  if (exact) return { customer: exact, name: exact.name, ambiguous: [] };
+  const qTokens = cleaned.toLowerCase().split(/\s+/).filter(t => t.length >= 2);
+  if (!qTokens.length) return { customer: null, name: cleaned, ambiguous: [] };
+  const hits = customers.filter(c => {
+    const parts = c.name.toLowerCase().split(/\s+/).filter(Boolean);
+    return qTokens.every(t => parts.some(p => p === t || p.startsWith(t)));
+  });
+  if (hits.length === 1) return { customer: hits[0], name: hits[0].name, ambiguous: [] };
+  return { customer: null, name: cleaned, ambiguous: hits };
+}
+
+function missingCustomerHtml(name) {
+  const found = resolveNamedCustomer(name);
+  if (found.ambiguous && found.ambiguous.length > 1) {
+    return 'More than one person matches <strong>' + esc(found.name) + '</strong>: ' + found.ambiguous.map(c => whoLink(c.id, c.name)).join(', ') + '.';
+  }
+  const label = found.name || cleanCapturedName(name) || String(name || 'that person');
+  return 'I don\'t see <strong>' + esc(label) + '</strong> in your circle.';
+}
+
+function dateInRange(value, start, end) {
+  const d = String(value || '').slice(0, 10);
+  return !!(d && start && end && d >= start && d <= end);
+}
+
 function extractPersonFromQuery(text) {
+  const q = normalizeQuestion(text);
   const patterns = [
-    /\bwhen\s+(?:was|did)\s+(?:the\s+)?last\s+time\s+i\s+(?:contacted|called|texted|emailed|spoke with|talked to)\s+(.+?)\??$/i,
-    /\blast\s+time\s+i\s+(?:contacted|called|texted|emailed|spoke with|talked to)\s+(.+?)\??$/i,
-    /\bwhen\s+did\s+i\s+last\s+(?:contact|call|text|email)\s+(.+?)\??$/i,
-    /\bwhat\s+did\s+i\s+last\s+(?:talk|speak)\s+(?:to|with)\s+(.+?)\s+about\??$/i,
-    /\bwhat\s+did\s+i\s+last\s+say\s+to\s+(.+?)\??$/i
+    /\bwhen\s+(?:was|did)\s+(?:the\s+)?last\s+(?:time\s+)?(?:i|we)\s+(?:contact(?:ed)?|called|texted|emailed|spoke(?:\s+with)?|talked(?:\s+to|\s+with)?|reached(?:\s+out\s+to)?)\s+(.+?)\s*\??$/i,
+    /\blast\s+time\s+(?:i|we)\s+(?:contact(?:ed)?|called|texted|emailed|spoke(?:\s+with)?|talked(?:\s+to|\s+with)?|reached)\s+(.+?)\s*\??$/i,
+    /\bwhen\s+did\s+(?:i|we)\s+last\s+(?:contact|call|text|email|talk to|speak with|reach out to|see)\s+(.+?)\s*\??$/i,
+    /\blast\s+contact\s+with\s+(.+?)\s*\??$/i,
+    /\bwhat\s+did\s+(?:i|we)\s+last\s+(?:talk|speak)\s+(?:to|with)\s+(.+?)\s+about\s*\??$/i,
+    /\bwhat\s+did\s+(?:i|we)\s+last\s+say\s+to\s+(.+?)\s*\??$/i
   ];
   for (const re of patterns) {
-    const m = text.trim().match(re);
-    if (m) return m[1].replace(/[?.!]+$/, '').trim();
+    const m = q.match(re);
+    if (m) return cleanCapturedName(m[1]);
   }
   return null;
 }
@@ -1536,75 +1819,196 @@ function isCommandUtterance(t) {
   return /^(add\b|called\b|texted\b|emailed\b|met with\b|purchased\b|bought\b|sampled\b|followed up\b|follow-up\b|log\b|remind\b|set reminder\b|check in\b|open contact\b|find\b|search\b|show\b|share with\b|suggest\b|who needs\b)/i.test(t.trim());
 }
 
-function looksLikeAssistantQuestion(text) {
-  const t = text.trim();
-  if (isCommandUtterance(normalizeUtterance(t))) return false;
+function looksLikeCircleQuestion(text) {
+  const t = normalizeQuestion(text);
   if (/^(help|\?)$/i.test(t)) return false;
-  const inquiry = /\?$/.test(t) || /^(who|when|what|how many|which|list)\b/i.test(t);
-  const topic = /\b(last time|reach|reached|contact|contacted|called|texted|how many|talked|spoke|activity|activities|logged|outreach|reminder|customer|haven't|never|meet|preferred|sample|purchas)\b/i.test(t);
+  if (/\bwho needs attention\b/i.test(t)) return false;
+  const inquiry = /\?$/.test(t) || /^(who|when|what|whats|what's|how|which|is|are|list|do|did|have|has)\b/i.test(t);
+  const topic = /\b(last time|reach|reached|contact|contacted|called|texted|talk|talked|spoke|speak|activity|activities|logged|log|outreach|reminder|reminders|coming up|upcoming|customer|customers|prospect|prospects|haven't|havent|never|meet|met|prefer|preferred|preference|sample|sampled|purchas|buy|bought|order|orders|pv|amway|member|members|membership|anniversary|follow|followed|due|in touch)\b/i.test(t);
   return inquiry && topic;
 }
 
+function looksLikeAssistantQuestion(text) {
+  return looksLikeCircleQuestion(text);
+}
+
+function asksOrdersLogged(q) {
+  if (/\b(which|what|list|show)\b[\s\S]{0,48}\b(orders|purchases)\b/i.test(q) && /\b(i|we)\b/i.test(q)) return true;
+  if (/\borders?\b[\s\S]{0,40}\b(did i|i)\s+log/i.test(q)) return true;
+  if (/\bwhat did i (?:buy|purchase|order)\b/i.test(q)) return true;
+  if (/\bpurchases i logged\b/i.test(q)) return true;
+  return false;
+}
+
+function matchPurchasesFor(q) {
+  if (asksOrdersLogged(q)) return null;
+  const patterns = [
+    /\bwhat did\s+(.+?)\s+buy\b/i,
+    /\bwhat has\s+(.+?)\s+(?:bought|purchased|ordered)\b/i,
+    /\bwhat did\s+(.+?)\s+(?:purchase|order|bought)\b/i,
+    /\b(?:pv|amount)\b[\s\S]{0,48}\b(?:for|on)\s+(.+?)\s*\??$/i
+  ];
+  for (const re of patterns) {
+    const m = q.match(re);
+    if (!m) continue;
+    const name = cleanCapturedName(m[1]);
+    if (!rejectCapturedName(name)) return { kind: 'purchases_for', name };
+  }
+  if (/\b(buy|bought|purchase|purchased|pv)\b/i.test(q) && !/\b(who|which|list)\b/i.test(q)) {
+    const known = findInText(q);
+    if (known) return { kind: 'purchases_for', name: known.name };
+  }
+  return null;
+}
+
+function matchPreferred(q) {
+  if (!/\b(prefer|prefers|preferred|preference|best way to (?:contact|reach)|how should i contact|contact method)\b/i.test(q)) return null;
+  const m = q.match(/\bhow does\s+(.+?)\s+prefer\b/i)
+    || q.match(/\b(.+?)['’]s\s+(?:preferred|preference|contact preference)\b/i)
+    || q.match(/\b(?:for|of)\s+(.+?)\s*\??$/i);
+  let name = m ? cleanCapturedName(m[1]) : '';
+  if (rejectCapturedName(name)) {
+    const known = findInText(q);
+    if (known) name = known.name;
+  }
+  if (rejectCapturedName(name)) return null;
+  return { kind: 'customer_info', name, field: 'preferred' };
+}
+
+function matchHowMet(q) {
+  const m = q.match(/\bhow (?:did|do) i (?:meet|know)\s+(.+?)\s*\??$/i)
+    || q.match(/\bwhere did i meet\s+(.+?)\s*\??$/i)
+    || q.match(/\bhow did we meet\s+(.+?)\s*\??$/i);
+  if (!m) return null;
+  const name = cleanCapturedName(m[1]);
+  if (rejectCapturedName(name)) return null;
+  return { kind: 'customer_info', name, field: 'how_met' };
+}
+
+function matchCustomerType(q) {
+  const m = q.match(/\bis\s+(.+?)\s+(?:a\s+)?(?:prospect|customer)\b/i);
+  if (!m) return null;
+  const name = cleanCapturedName(m[1]);
+  if (rejectCapturedName(name)) return null;
+  return { kind: 'customer_type', name };
+}
+
+function matchLastLog(q) {
+  const patterns = [
+    /\bwhat did (?:i|we) log for\s+(.+?)(?:\s+last time|\s+the last time)?\s*\??$/i,
+    /\blast (?:thing|activity|note) (?:i|we) logged for\s+(.+?)\s*\??$/i,
+    /\bwhat did (?:i|we) last log for\s+(.+?)\s*\??$/i,
+    /\bwhat did (?:i|we) log last time for\s+(.+?)\s*\??$/i
+  ];
+  for (const re of patterns) {
+    const m = q.match(re);
+    if (!m) continue;
+    const name = cleanCapturedName(m[1]);
+    if (!rejectCapturedName(name)) return { kind: 'last_activity_detail', name };
+  }
+  return null;
+}
+
+function matchAnniversary(q) {
+  if (!/\banniversary\b/i.test(q) && !(/\bmembership\b/i.test(q) && /\bwhen\b/i.test(q))) return null;
+  const m = q.match(/\bwhen is\s+(.+?)['’]s\s+membership\b/i)
+    || q.match(/\bmembership anniversary (?:for|of)\s+(.+?)\s*\??$/i)
+    || q.match(/\bwhen is\s+(.+?)\s+membership anniversary\b/i);
+  if (!m) return null;
+  const name = cleanCapturedName(m[1]);
+  if (rejectCapturedName(name)) return null;
+  return { kind: 'membership_anniversary', name };
+}
+
 function matchLocalQuery(text) {
-  const lower = text.toLowerCase();
+  const q = normalizeQuestion(text);
+  const lower = q.toLowerCase();
   if (/\bwho needs attention\b/.test(lower) || (/\bneeds attention\b/.test(lower) && /\bwho\b/.test(lower))) return null;
-  const types = activityTypesForQuery(text);
-  const range = parseTimeRange(text);
+  const types = activityTypesForQuery(q);
+  const range = parseTimeRange(q);
 
-  if (/\bhow many\s+customers?\b/i.test(text)) {
-    return { kind: 'customer_count' };
-  }
+  if (/\bhow many\s+customers?\b/i.test(q)) return { kind: 'customer_count' };
 
-  if (/\bhow many\s+(calls?|texts?|emails?|meetings?)\b/i.test(text)) {
+  if (/\bhow many\s+(calls?|texts?|emails?|meetings?)\b/i.test(q)) {
     const typeMap = { call: 'Call', calls: 'Call', text: 'Text', texts: 'Text', email: 'Email', emails: 'Email', meeting: 'Meeting', meetings: 'Meeting' };
-    const m = text.toLowerCase().match(/\bhow many\s+(calls?|texts?|emails?|meetings?)\b/);
-    const type = typeMap[m[1]] || 'Call';
-    return { kind: 'activity_count', start: range.start, end: range.end, label: range.label, type };
+    const m = lower.match(/\bhow many\s+(calls?|texts?|emails?|meetings?)\b/);
+    return { kind: 'activity_count', start: range.start, end: range.end, label: range.label, type: typeMap[m[1]] || 'Call' };
   }
 
-  if (/\bhow many\s+(people|customers?|contacts?)\b.*\b(reach|contact|talk|spoke|call)\b/i.test(text)) {
+  if (/\bhow many\s+(people|customers?|contacts?)\b.*\b(reach|contact|talk|spoke|call)\b/i.test(q)) {
     return { kind: 'reach_count', start: range.start, end: range.end, label: range.label, types };
   }
 
-  if (/\b(never contacted|no activity|never talked)\b/i.test(text) || /\bwho\b.*\bnever\b.*\bcontact/.test(lower)) {
+  if (/\bprospects?\b/i.test(q) && /\bfollow/i.test(q) && /\b(not|haven'?t|havent|have not|without|no)\b/i.test(q)) {
+    return { kind: 'prospects_no_followup' };
+  }
+
+  if (/\b(became a customer|became customers|new customers|turned into a customer)\b/i.test(q)) {
+    const assumed = !/\b(today|yesterday|week|month|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(q);
+    const window = assumed ? parseTimeRange('this month') : range;
+    return { kind: 'became_customers', start: window.start, end: window.end, label: assumed ? 'this month' : window.label };
+  }
+
+  if (asksOrdersLogged(q)) {
+    return { kind: 'orders_in_range', start: range.start, end: range.end, label: range.label };
+  }
+
+  if (/\b(never contacted|never talked|never reached)\b/i.test(q) || /\bwho\b.*\bnever\b.*\b(contact|talked|reached)/.test(lower)) {
     return { kind: 'never_contacted' };
   }
 
-  if (/\b(haven't|have not|not)\s+contacted\b/i.test(text) || /\bwho\b.*\b(not|n't)\b.*\bcontact/.test(lower)) {
-    return { kind: 'not_contacted_in', days: parseInactiveDays(text) };
+  if (/\b(haven'?t|havent|have not)\s+(?:i\s+)?(?:contacted|talked|spoken|reached|called|texted|emailed)\b/i.test(q)
+    || /\bnot\s+contacted\b/i.test(q)
+    || /\bwho\b.*\b(?:haven'?t|havent|have not|not)\b.*\b(?:contact|talked|reached)\b/i.test(q)) {
+    return { kind: 'not_contacted_in', days: parseInactiveDays(q) };
   }
 
-  if (/\b(reminders?\s+(due|today)|what reminders|due today)\b/i.test(text)) {
-    const due = /\btoday\b/.test(lower) ? today() : null;
-    return { kind: 'reminders_due', on: due };
+  if (/\b(reminders?\s+(?:are\s+)?(?:due|today)|what reminders|due today|what(?:'s| is) due today)\b/i.test(q)) {
+    return { kind: 'reminders_due', on: /\btoday\b/.test(lower) ? today() : null };
   }
 
-  if (/\b(when is|what is)\s+my\s+reminder\b/i.test(text) || /\breminder\s+for\b/i.test(text)) {
-    const name = text.replace(/.*\breminder\s+(for|with)\s+/i, '').replace(/[?.!]+$/, '').trim()
-      || text.replace(/.*\b(for|with)\s+/i, '').replace(/[?.!]+$/, '').trim();
-    if (name && name.length < 80) return { kind: 'reminder_for', name };
+  if (/\b(coming up|upcoming)\b/i.test(q) || /\bwhat(?:'s| is) on (?:my )?(?:calendar|schedule|plate)\b/i.test(q)) {
+    const w = comingUpWindow(q);
+    return { kind: 'coming_up', start: w.start, end: w.end, label: w.label };
   }
 
-  if (/\bhow did i meet\b/i.test(text)) {
-    const name = text.replace(/^.*\bhow did i meet\s+/i, '').replace(/[?.!]+$/, '').trim();
-    if (name) return { kind: 'customer_info', name, field: 'how_met' };
-  }
-  if (/\b(preferred|best way to contact)\b/i.test(text)) {
-    const customer = findInText(text) || findByName(text.replace(/.*\bfor\s+/i, ''));
-    if (customer) return { kind: 'customer_info', name: customer.name, field: 'preferred' };
-    const name = text.replace(/^.*\b(contact|reach)\s+/i, '').replace(/[?.!]+$/, '').trim();
-    if (name) return { kind: 'customer_info', name, field: 'preferred' };
+  if (/\b(when is|what is)\s+(?:my\s+)?reminder\b/i.test(q) || (/\breminder\s+for\b/i.test(q) && /\?\s*$/.test(q))) {
+    const name = cleanCapturedName(q.replace(/.*\breminder\s+(?:for|with)\s+/i, ''));
+    if (name && name.length < 80 && !rejectCapturedName(name)) return { kind: 'reminder_for', name };
   }
 
-  if (isReachListQuestion(text)) {
+  const howMet = matchHowMet(q);
+  if (howMet) return howMet;
+  const preferred = matchPreferred(q);
+  if (preferred) return preferred;
+  const customerType = matchCustomerType(q);
+  if (customerType) return customerType;
+
+  const amwayOne = q.match(/\bis\s+(.+?)\s+(?:an?\s+)?amway\s+member\b/i);
+  if (amwayOne) {
+    const name = cleanCapturedName(amwayOne[1]);
+    if (!rejectCapturedName(name)) return { kind: 'amway_member_status', name };
+  }
+  if (/\bamway\b/i.test(q) && /\bmembers?\b/i.test(q) && !/\banniversary\b/i.test(q)) {
+    return { kind: 'amway_members' };
+  }
+
+  const anniversary = matchAnniversary(q);
+  if (anniversary) return anniversary;
+
+  const purchases = matchPurchasesFor(q);
+  if (purchases) return purchases;
+
+  const lastLog = matchLastLog(q);
+  if (lastLog) return lastLog;
+
+  if (isReachListQuestion(q)) {
     return { kind: 'reached_in_range', start: range.start, end: range.end, label: range.label, types };
   }
 
-  const personName = extractPersonFromQuery(text);
-  if (personName) {
-    if (/\bwhat\b.*\b(about|say)\b/i.test(text)) {
-      return { kind: 'last_activity_detail', name: personName };
-    }
+  const personName = extractPersonFromQuery(q);
+  if (personName && !rejectCapturedName(personName)) {
+    if (/\bwhat\b.*\b(about|say)\b/i.test(q)) return { kind: 'last_activity_detail', name: personName };
     return { kind: 'last_contact', name: personName };
   }
   return null;
@@ -1619,23 +2023,32 @@ function runQuery(spec) {
     const lines = rows.map(({ customer, latest }) =>
       '• ' + whoLink(customer.id, customer.name) + ' — ' + esc(latest.type) + ', ' + formatDate(latest.date)
     );
-    return { html: '<strong>Reached out ' + esc(spec.label) + '</strong> (' + formatDate(spec.start) + ' – ' + formatDate(spec.end) + ')<br>' + lines.join('<br>') };
+    const onlyPurchase = spec.types && spec.types.size === 1 && spec.types.has('Purchase');
+    const onlySample = spec.types && spec.types.size === 1 && spec.types.has('Sample');
+    const lead = onlyPurchase ? 'Purchases logged' : onlySample ? 'Samples logged' : 'You talked with ' + rows.length + ' ' + (rows.length === 1 ? 'person' : 'people');
+    return { html: lead + ' ' + esc(spec.label) + ' (' + formatDate(spec.start) + ' – ' + formatDate(spec.end) + '):<br>' + lines.join('<br>') };
   }
   if (spec.kind === 'last_contact' || spec.kind === 'last_activity_detail') {
-    const customer = findByName(spec.name) || findInText(spec.name);
-    if (!customer) return { html: "I don't see <strong>" + esc(spec.name) + '</strong> in your customers.' };
-    const last = lastContactForCustomer(customer.id);
-    if (!last) {
-      return { html: 'No activity logged for ' + whoLink(customer.id, customer.name) + ' yet.' };
-    }
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
     if (spec.kind === 'last_activity_detail') {
-      const note = last.notes ? esc(last.notes) : '—';
-      const typePart = last.type ? esc(last.type) + ', ' : '';
-      return { html: 'Last with ' + whoLink(customer.id, customer.name) + ': ' + typePart + formatDate(last.date) + '<br>Note: ' + note };
+      const last = latestLoggedActivity(found.customer.id);
+      if (!last) return { html: 'I don\'t have anything logged for ' + who + '.' };
+      let html = 'The last thing you logged for ' + who + ' was ' + articleType(last.type) + ' on <strong>' + formatDate(last.date) + '</strong>.';
+      if (String(last.type || '').toLowerCase() === 'purchase') html += '<br>' + purchaseFacts(last);
+      else if (last.notes) html += ' You noted: ' + esc(last.notes);
+      else html += ' No note was logged.';
+      return { html };
     }
-    const typePart = last.type ? ' · ' + esc(last.type) : '';
-    const notePart = last.notes ? '<br>Note: ' + esc(last.notes) : '';
-    return { html: 'Last contact with ' + whoLink(customer.id, customer.name) + ': <strong>' + formatDate(last.date) + '</strong>' + typePart + notePart };
+    const touch = contactStamp(found.customer);
+    if (!touch) return { html: 'I don\'t have a contact logged for ' + who + '.' };
+    let html = 'You last contacted ' + who + ' on <strong>' + formatDate(touch.date) + '</strong>';
+    if (touch.type) html += ' — ' + articleType(touch.type);
+    html += '.';
+    if (touch.notes) html += ' You noted: ' + esc(touch.notes);
+    else if (!touch.fromActivity) html += ' That date is saved on the customer, and there isn\'t an activity with a type or note for it.';
+    return { html };
   }
   if (spec.kind === 'activity_count') {
     const n = activitiesInRange(spec.start, spec.end, new Set([spec.type])).length;
@@ -1656,11 +2069,25 @@ function runQuery(spec) {
   }
   if (spec.kind === 'not_contacted_in') {
     const t = today();
-    const list = customers.filter(c => !c.last_contact || daysBetween(c.last_contact, t) >= spec.days);
-    if (!list.length) return { html: 'Everyone has been contacted within the last ' + spec.days + ' days (by last-contact date).' };
-    return { html: '<strong>No contact in ' + spec.days + '+ days</strong><br>' + list.map(c =>
-      '• ' + whoLink(c.id, c.name) + ' — last ' + formatDate(c.last_contact)
-    ).join('<br>') };
+    const days = spec.days || 14;
+    const list = customers.filter(c => {
+      const touch = contactStamp(c);
+      if (!touch) return true;
+      return daysBetween(touch.date, t) >= days;
+    }).sort((a, b) => {
+      const da = contactStamp(a);
+      const db = contactStamp(b);
+      if (!da && !db) return a.name.localeCompare(b.name);
+      if (!da) return -1;
+      if (!db) return 1;
+      return da.date.localeCompare(db.date) || a.name.localeCompare(b.name);
+    });
+    if (!list.length) return { html: 'Everyone has a contact within the last ' + days + ' days.' };
+    return { html: 'No contact in ' + days + ' days or more:<br>' + list.map(c => {
+      const touch = contactStamp(c);
+      const when = touch ? 'last ' + formatDate(touch.date) + (touch.type ? ' · ' + esc(touch.type) : '') : 'no contact logged';
+      return '• ' + whoLink(c.id, c.name) + ' — ' + when;
+    }).join('<br>') };
   }
   if (spec.kind === 'reminders_due') {
     const t = spec.on || today();
@@ -1672,30 +2099,153 @@ function runQuery(spec) {
     }).join('<br>') };
   }
   if (spec.kind === 'reminder_for') {
-    const customer = findByName(spec.name) || findInText(spec.name);
-    if (!customer) return { html: "I don't see <strong>" + esc(spec.name) + '</strong> in your customers.' };
+    const foundReminder = resolveNamedCustomer(spec.name);
+    const customer = foundReminder.customer;
+    if (!customer) return { html: missingCustomerHtml(spec.name) };
     const rs = reminders.filter(r => r.customer_id === customer.id).sort((a, b) => a.reminder_date.localeCompare(b.reminder_date));
     if (!rs.length) return { html: 'No open reminder for ' + whoLink(customer.id, customer.name) + '.' };
     const r = rs[0];
     return { html: 'Next reminder for ' + whoLink(customer.id, customer.name) + ': <strong>' + formatDate(r.reminder_date) + '</strong> · ' + esc(r.action || 'Check in') };
   }
   if (spec.kind === 'customer_info') {
-    const customer = findByName(spec.name) || findInText(spec.name);
-    if (!customer) return { html: "I don't see <strong>" + esc(spec.name) + '</strong> in your customers.' };
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
     if (spec.field === 'how_met') {
-      const v = customer.how_met || '—';
-      return { html: 'You met ' + whoLink(customer.id, customer.name) + ' through: ' + esc(v) };
+      if (!found.customer.how_met) return { html: 'I don\'t have how you met ' + who + '.' };
+      return { html: 'You met ' + who + ' through <strong>' + esc(found.customer.how_met) + '</strong>.' };
     }
-    const v = customer.preferred || 'Text';
-    return { html: whoLink(customer.id, customer.name) + ' prefers: <strong>' + esc(v) + '</strong>' };
+    if (!found.customer.preferred) return { html: 'I don\'t have a contact preference for ' + who + '.' };
+    return { html: who + ' prefers <strong>' + esc(found.customer.preferred) + '</strong>.' };
   }
-  return { html: 'I could not run that question yet. Try "Who have I reached out to this past week?" or "When was the last time I contacted Jane?"' };
+  if (spec.kind === 'coming_up') {
+    const due = reminders.filter(r => r.reminder_date && r.reminder_date >= spec.start && r.reminder_date <= spec.end)
+      .sort((a, b) => a.reminder_date.localeCompare(b.reminder_date));
+    const earlier = reminders.filter(r => r.reminder_date && r.reminder_date < spec.start);
+    const lines = due.map(r => {
+      const c = customerById(r.customer_id);
+      return '• ' + (c ? whoLink(c.id, c.name) : 'Someone no longer in your circle') + ' — ' + formatDate(r.reminder_date) + ' · ' + esc(r.action || 'Check in');
+    });
+    const span = spec.start === spec.end
+      ? formatDate(spec.start)
+      : esc(spec.label) + ' (' + formatDate(spec.start) + ' – ' + formatDate(spec.end) + ')';
+    let html = due.length
+      ? 'Coming up ' + span + ':<br>' + lines.join('<br>')
+      : 'Nothing is on your reminders for ' + span + '.';
+    if (earlier.length) {
+      html += '<br><br>Still open from before that:<br>' + earlier.map(r => {
+        const c = customerById(r.customer_id);
+        return '• ' + (c ? whoLink(c.id, c.name) : 'Someone no longer in your circle') + ' — ' + formatDate(r.reminder_date) + ' · ' + esc(r.action || 'Check in');
+      }).join('<br>');
+    }
+    return { html };
+  }
+  if (spec.kind === 'customer_type') {
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
+    if (!found.customer.customer_type) return { html: 'I don\'t have a customer type saved for ' + who + '.' };
+    return { html: who + ' is a <strong>' + esc(customerTypeLabel(found.customer).toLowerCase()) + '</strong>.' };
+  }
+  if (spec.kind === 'amway_members') {
+    const members = customers.filter(c => !!c.amway_member).sort((a, b) => a.name.localeCompare(b.name));
+    if (!members.length) return { html: 'Nobody in your circle is marked as an Amway member.' };
+    return { html: 'Your Amway members:<br>' + members.map(c => {
+      const since = c.amway_membership_start
+        ? 'since ' + formatDateWithYear(c.amway_membership_start)
+        : 'start date not logged';
+      return '• ' + whoLink(c.id, c.name) + ' — ' + since;
+    }).join('<br>') };
+  }
+  if (spec.kind === 'amway_member_status') {
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
+    if (!found.customer.amway_member) return { html: who + ' is not marked as an Amway member.' };
+    if (!found.customer.amway_membership_start) return { html: who + ' is marked as an Amway member. The membership start date is not logged.' };
+    return { html: who + ' is marked as an Amway member, since ' + formatDateWithYear(found.customer.amway_membership_start) + '.' };
+  }
+  if (spec.kind === 'membership_anniversary') {
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
+    if (!found.customer.amway_member) return { html: who + ' is not marked as an Amway member, so there is no membership anniversary on file.' };
+    if (!found.customer.amway_membership_start) return { html: who + ' is marked as an Amway member, but the membership start date is not logged, so I can\'t give an anniversary.' };
+    const start = String(found.customer.amway_membership_start).slice(0, 10);
+    const next = nextYearlyAnniversary(start, today());
+    if (!next) return { html: 'The membership start date for ' + who + ' is not a date I can read.' };
+    const when = next === today() ? 'today' : formatDateWithYear(next);
+    return { html: who + '\'s membership started <strong>' + formatDateWithYear(start) + '</strong>. The next anniversary is <strong>' + when + '</strong>.' };
+  }
+  if (spec.kind === 'purchases_for') {
+    const found = resolveNamedCustomer(spec.name);
+    if (!found.customer) return { html: missingCustomerHtml(spec.name) };
+    const who = whoLink(found.customer.id, found.customer.name);
+    const rows = purchaseActivities(found.customer.id);
+    if (!rows.length) return { html: 'I don\'t have a purchase logged for ' + who + '.' };
+    const missingPv = rows.filter(a => formatPv(a.pv) == null).length;
+    let html = 'Purchases logged for ' + who + ':<br>' + rows.map(a => '• ' + formatDate(a.date) + ' — ' + purchaseFacts(a)).join('<br>');
+    if (rows.length > 1 && missingPv === 0) {
+      const total = Math.round(rows.reduce((sum, a) => sum + Number(a.pv), 0) * 100) / 100;
+      html += '<br>PV on these orders adds up to <strong>' + esc(formatPv(total)) + '</strong>.';
+    } else if (missingPv && missingPv < rows.length) {
+      html += '<br>I can\'t total the PV because ' + missingPv + ' of these orders don\'t have PV logged.';
+    }
+    return { html };
+  }
+  if (spec.kind === 'orders_in_range') {
+    const rows = purchaseActivities().filter(a => dateInRange(a.date, spec.start, spec.end));
+    if (!rows.length) return { html: 'You haven\'t logged any orders for ' + esc(spec.label) + ' (' + formatDate(spec.start) + ' – ' + formatDate(spec.end) + ').' };
+    return { html: 'Orders you logged ' + esc(spec.label) + ':<br>' + rows.map(a => {
+      const c = customerById(a.customer_id);
+      const name = c ? whoLink(c.id, c.name) : 'Someone no longer in your circle';
+      return '• ' + name + ' — ' + formatDate(a.date) + ' — ' + purchaseFacts(a);
+    }).join('<br>') };
+  }
+  if (spec.kind === 'became_customers') {
+    const added = customers.filter(c => customerTypeOf(c) === 'customer' && dateInRange(c.created_at, spec.start, spec.end))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const addedIds = new Set(added.map(c => c.id));
+    const firstPurchase = customers.filter(c => {
+      if (customerTypeOf(c) !== 'customer' || addedIds.has(c.id)) return false;
+      const dates = purchaseActivities(c.id).map(a => a.date).sort();
+      if (!dates.length || !dateInRange(dates[0], spec.start, spec.end)) return false;
+      const created = String(c.created_at || '').slice(0, 10);
+      return created && created < spec.start;
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    if (!added.length && !firstPurchase.length) {
+      return { html: 'Nobody added ' + esc(spec.label) + ' is marked Customer. I don\'t store a separate date for when a prospect became a customer.' };
+    }
+    let html = added.length
+      ? 'Added ' + esc(spec.label) + ' and marked Customer:<br>' + added.map(c => '• ' + whoLink(c.id, c.name)).join('<br>')
+      : 'Nobody added ' + esc(spec.label) + ' is marked Customer.';
+    if (firstPurchase.length) {
+      html += '<br><br>These people were already in your circle, and the first purchase you\'ve logged for them is ' + esc(spec.label) + '. I don\'t store a became-a-customer date, so this is the first order on file:<br>';
+      html += firstPurchase.map(c => {
+        const first = purchaseActivities(c.id).map(a => a.date).sort()[0];
+        return '• ' + whoLink(c.id, c.name) + ' — ' + formatDate(first);
+      }).join('<br>');
+    }
+    return { html };
+  }
+  if (spec.kind === 'prospects_no_followup') {
+    const list = customers.filter(c => customerTypeOf(c) === 'prospect' && !activities.some(a => a.customer_id === c.id && OUTREACH_TYPES.has(a.type)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!list.length) return { html: 'Every prospect has a call, text, email, meeting, or follow-up logged.' };
+    return { html: 'Prospects with no follow-up logged:<br>' + list.map(c => {
+      const extra = c.last_contact
+        ? ' — last-contact date is ' + formatDate(c.last_contact) + ', and no call, text, email, meeting, or follow-up is logged'
+        : ' — no follow-up logged';
+      return '• ' + whoLink(c.id, c.name) + extra;
+    }).join('<br>') };
+  }
+  return { html: 'I couldn\'t answer that from your circle, so I didn\'t guess.' };
 }
 
 async function logUnansweredAssistant(question) {
   const trimmed = String(question || '').trim().slice(0, 2000);
   if (!trimmed || !currentUser) return;
-  const message = '[assistant-unanswered] v1.21 — ' + trimmed;
+  const message = '[assistant-unanswered] v2.1.0 — ' + trimmed;
   if (MOCK_PREVIEW) {
     console.info(message);
     return;
@@ -1705,12 +2255,64 @@ async function logUnansweredAssistant(question) {
   } catch (e) { /* best-effort */ }
 }
 
+function sanitizeQuerySpec(query, originalText) {
+  if (!query || typeof query !== 'object') return null;
+  const kind = String(query.kind || '');
+  if (!QUERY_KINDS.has(kind)) return null;
+  const spec = { kind };
+  const name = cleanCapturedName(query.name || '');
+  if (name && !rejectCapturedName(name)) spec.name = name;
+  if (query.field === 'how_met' || query.field === 'preferred') spec.field = query.field;
+  const range = parseTimeRange(originalText);
+  if (kind === 'not_contacted_in') spec.days = parseInactiveDays(originalText);
+  if (kind === 'reached_in_range' || kind === 'reach_count') {
+    spec.start = range.start;
+    spec.end = range.end;
+    spec.label = range.label;
+    spec.types = activityTypesForQuery(originalText);
+  }
+  if (kind === 'orders_in_range' || kind === 'activity_count' || kind === 'became_customers') {
+    spec.start = range.start;
+    spec.end = range.end;
+    spec.label = range.label;
+  }
+  if (kind === 'activity_count') {
+    const typeMap = { call: 'Call', text: 'Text', email: 'Email', meeting: 'Meeting' };
+    spec.type = typeMap[String(query.type || '').toLowerCase()] || 'Call';
+  }
+  if (kind === 'reminders_due') spec.on = /\btoday\b/i.test(originalText) ? today() : null;
+  if (kind === 'coming_up') {
+    const w = comingUpWindow(originalText);
+    spec.start = w.start;
+    spec.end = w.end;
+    spec.label = w.label;
+  }
+  if (kind === 'customer_info' && !spec.field) spec.field = 'preferred';
+  const needsName = new Set(['last_contact', 'last_activity_detail', 'reminder_for', 'customer_info', 'customer_type', 'amway_member_status', 'membership_anniversary', 'purchases_for']);
+  if (needsName.has(kind) && !spec.name) return null;
+  return spec;
+}
+
+async function classifyQuestionWithGrok(text) {
+  if (MOCK_PREVIEW) return null;
+  try {
+    const { data, error } = await sb.functions.invoke('smooth-function', {
+      body: { mode: 'classify-question', text: String(text || '').slice(0, 1000), customers: customers.map(c => c.name).slice(0, 200) }
+    });
+    if (error || !data || !data.query) return null;
+    return sanitizeQuerySpec(data.query, text);
+  } catch (e) {
+    return null;
+  }
+}
+
 async function answerAssistantQuery(text) {
-  const spec = matchLocalQuery(text);
+  let spec = matchLocalQuery(text);
+  if (!spec) spec = await classifyQuestionWithGrok(text);
   if (!spec) {
     await logUnansweredAssistant(text);
     await addMessage(
-      'I don\'t have a grounded answer for that yet — I\'ve saved your question so we can teach the assistant.<br><br>Try:<br>• What customers have I talked with this month?<br>• Who haven\'t I contacted in 30 days?<br>• What reminders are due today?',
+      'I don\'t have that in your circle, so I didn\'t guess. I saved the question.<br><br>I can answer from people, contacts, reminders, orders, and Amway membership you\'ve already logged.',
       'bot', true);
     return;
   }
@@ -1719,6 +2321,7 @@ async function answerAssistantQuery(text) {
 }
 
 async function sendMessage() {
+  closeHelper();
   const input = document.getElementById('chat-input');
   const text = input.value.trim();
   if (!text) return;
@@ -1736,10 +2339,10 @@ async function sendMessage() {
     if (pending && text.toLowerCase() !== 'cancel') { await pending.handle(text); return; }
     if (text.toLowerCase() === 'cancel') { pending = null; await addMessage('Cancelled. Nothing was saved.'); return; }
     const spoken = normalizeUtterance(text);
-    if (!isCommandUtterance(spoken)) {
-      const qSpec = matchLocalQuery(text);
-      if (qSpec) { await answerAssistantQuery(text); return; }
-      if (looksLikeAssistantQuestion(text)) { await answerAssistantQuery(text); return; }
+    // Circle questions are answered from loaded data before any command or save path.
+    if (!isWriteCommand(text) && (matchLocalQuery(text) || looksLikeCircleQuestion(text))) {
+      await answerAssistantQuery(text);
+      return;
     }
     const clauses = splitClauses(spoken);
     const parsed = planSequence(clauses);
@@ -1752,7 +2355,7 @@ async function sendMessage() {
     if (cmd) { await cmd.run(spoken); return; }
     if (parsed.missed.length) { await addMessage(parsed.missed.join('<br>'), 'bot', true); return; }
     const words = spoken.trim().split(/\s+/).length;
-    if (words >= 8) {
+    if (words >= 8 && !/\?\s*$/.test(text.trim())) {
       const grok = await interpretWithGrok(text);
       if (!grok.error) {
         const fromGrok = plansFromActions(grok.actions || []);
@@ -1985,7 +2588,7 @@ function register(cmd) { registry.push(cmd); }
 register({
   id: 'help',
   match: t => /^(help|\?)$/i.test(t.trim()),
-  run: async () => addMessage('Commands:<br>• Add customer Jane Doe. Met at school.<br>• Called Jane Doe about samples<br>• Set reminder to call Jane on Tuesday<br>• Who needs attention<br>• Suggest products for Jane<br>• Find Jane<br>• Share with name@email.com<br>• Share with IBO 123456<br>Open contact Jane Doe<br>You can put more than one in a sentence: Called Jane about samples. Remind me Friday.<br><br>Tabs: Follow up, Uploads. More → Shared with me (read-only circles others shared).<br><br>Questions (no confirm):<br>• What customers have I talked with this month?<br>• Who haven\'t I contacted in 30 days?<br>• When was the last time I contacted Jane?<br>• How many customers do I have?<br>• What reminders are due today?<br><br>Actions wait for Confirm before saving. Type skip when a note is optional. Type cancel to stop.', 'bot', true)
+  run: async () => addMessage('Commands:<br>• Add customer Jane Doe. Met at school.<br>• Called Jane Doe about samples<br>• Set reminder to call Jane on Tuesday<br>• Who needs attention<br>• Suggest products for Jane<br>• Find Jane<br>• Share with name@email.com<br>• Share with IBO 123456<br>Open contact Jane Doe<br>You can put more than one in a sentence: Called Jane about samples. Remind me Friday.<br><br>Tabs: Follow up, Uploads. More → Shared with me (read-only circles others shared).<br><br>Questions (answered from your circle, no confirm):<br>• When did I last contact Jane?<br>• Who have I talked to this week?<br>• Who haven\'t I contacted in 30 days?<br>• What reminders are due today?<br>• What\'s coming up this week?<br>• How did I meet Jane?<br>• How does Jane prefer to be contacted?<br>• Is Jane a prospect or a customer?<br>• Who are my Amway members?<br>• When is Jane\'s membership anniversary?<br>• What did Jane buy, and what was the PV?<br>• Which orders did I log this month?<br>• Who became a customer this month?<br>• Which prospects have I not followed up with?<br>• What did I log for Jane last time?<br><br>Actions wait for Confirm before saving. Type skip when a note is optional. Type cancel to stop.', 'bot', true)
 });
 
 register({
@@ -3199,9 +3802,9 @@ function exportData() {
 
 function startGuide() {
   const steps = [
-    { title: 'Home', body: 'Your landing screen: weekly stats, top follow-ups with Done or Log contact, recent customers, and product of the day.', view: 'home', highlight: '#home-scroll' },
+    { title: 'Home', body: 'Your landing screen: weekly stats, top follow-ups with Done or Log contact, the last activities you logged, and product of the day.', view: 'home', highlight: '#home-scroll' },
     { title: 'Assistant', body: 'The bar at the bottom is on every tab. Tap it to open the assistant—type “Add customer Jane Doe” or “Called Mike about samples.” Clear chat hides messages until you refresh; nothing is deleted from your account.', view: 'home', highlight: '#app-chat-dock', onPaint: () => openChatSheet(false) },
-    { title: 'Quick actions', body: 'These fill the box so you can finish the sentence. Log activity opens a menu first.', view: 'home', highlight: '#quick-actions', onPaint: () => openChatSheet(true) },
+    { title: 'Ask or log', body: 'Tap + for questions the assistant can answer, and for add, log, reminder, and share. A finished question sends. One that needs a name fills the box.', view: 'home', highlight: '#chat-plus', onPaint: () => openChatSheet(true) },
     { title: 'Customers', body: 'Everyone you track. Tap a name for history, call, and text. Use Edit customer to change their details or delete them (with confirmation). Import and export live here.', view: 'customers', highlight: '#customers-view', onPaint: () => closeChatSheet() },
     { title: 'Follow up', body: 'Chat reminders plus outreach protocols (Monthly, Quarterly, First order). Done logs an activity, then clears the reminder. Going quiet lists only customers with no protocol.', view: 'followup', highlight: '#followup-view', onPaint: () => closeChatSheet() },
     { title: 'Uploads', body: 'Upload a screenshot of Amway Customer Lists & Orders. Review the receipts, then save purchases to matching customers. CSV/vCard import stays on Customers.', view: 'uploads', highlight: '#uploads-view', onPaint: () => closeChatSheet() },

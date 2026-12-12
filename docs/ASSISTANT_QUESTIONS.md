@@ -1,6 +1,6 @@
 # IBO assistant — question catalog
 
-Grounded answers use data already in CustomerCircle (`customers`, `activities`, `reminders`). No Amway order/renewal APIs in v1.
+Grounded answers use data already in CustomerCircle (`customers`, `activities`, `reminders`, purchase `amount` / `pv`, `customer_type`, Amway membership). No Amway order/renewal APIs. Missing fields are named; nothing is invented.
 
 ## Design tiers
 
@@ -38,6 +38,30 @@ Unmatched assistant questions are logged to `feedback` as `[assistant-unanswered
 | 18 | Who should I follow up with today? | `reminders_due` + `staleCustomers` | See Follow up tab |
 | 19 | What products should I suggest for Jane? | command `suggest` | Placeholder |
 | 20 | Summarize my week | `week_summary` | v2 (aggregate + optional Grok tone) |
+
+## beta 2.1 circle facts
+
+Answered locally from loaded data, before the command parser. Odd phrasing can be classified by `smooth-function` with `mode: "classify-question"` (a query kind only). The answer is still `runQuery`. Writes still wait for Confirm.
+
+| # | Example | Kind |
+|---|---------|------|
+| 1 | When did I last contact Sarah? | `last_contact` (outreach, not a purchase) |
+| 2 | Who have I talked to this week? | `reached_in_range` |
+| 3 | Who haven't I contacted in 30 days? | `not_contacted_in` |
+| 4 | What reminders are due today? | `reminders_due` |
+| 5 | What's coming up this week? | `coming_up` |
+| 6 | How did I meet Sarah? | `customer_info` `how_met` |
+| 7 | How does Wes prefer to be contacted? | `customer_info` `preferred` |
+| 8 | Is Carter a prospect or a customer? | `customer_type` |
+| 9 | Who are my Amway members? | `amway_members` |
+| 10 | When is Mike's membership anniversary? | `membership_anniversary` |
+| 11 | What did Mike buy, and what was the PV? | `purchases_for` |
+| 12 | Which orders did I log this month? | `orders_in_range` |
+| 13 | Who became a customer this month? | `became_customers` |
+| 14 | Which prospects have I not followed up with? | `prospects_no_followup` |
+| 15 | What did I log for Sarah last time? | `last_activity_detail` |
+
+"Became a customer" is people added in the window already marked Customer. A first logged purchase in that window for someone added earlier is reported separately, because there is no became-a-customer date.
 
 ### v2 (needs more data or logic)
 
