@@ -69,6 +69,7 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-recent-card { flex-shrink:0; min-width:72px; padding:10px 8px; text-align:center; background:#fff; border:1px solid var(--border); border-radius:14px; font-size:.78rem; font-weight:600; cursor:pointer; box-shadow:var(--shadow); }
 #home-potd-slot .product-tile { margin:0; }
 #chat-composer-holder { display:none; }
+#chat-composer { position:relative; }
 #app-chat-dock { display:none; flex-direction:column; flex-shrink:0; position:relative; z-index:1; }
 body.in #app-chat-dock { display:flex; }
 #chat-sheet-peek { display:flex; gap:10px; padding:10px 16px 16px; border-top:1px solid var(--border); background:rgba(247,247,248,.96); align-items:center; }
@@ -129,12 +130,17 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .message.bot strong { color:var(--accent); }
 .message.bot a.who { color:var(--accent); font-weight:650; text-decoration:none; cursor:pointer; }
 .message.bot a.who:hover { text-decoration:underline; }
-.quick-actions { display:flex; flex-wrap:wrap; gap:8px; padding:8px 16px; flex-shrink:0; }
-.chip { background:#fff; border:1px solid var(--border); border-radius:20px; padding:8px 14px; font-size:.82rem; color:var(--accent); cursor:pointer; box-shadow:var(--shadow); }
-.input-area { display:flex; gap:10px; padding:12px 16px 24px; border-top:1px solid var(--border); flex-shrink:0; background:rgba(247,247,248,.96); }
-.input-area input { flex:1; border:1px solid var(--border); border-radius:22px; padding:13px 18px; font-size:1rem; outline:none; }
-.input-area button, .btn { background:var(--accent); color:#fff; border:none; cursor:pointer; }
-.input-area button { border-radius:50%; width:46px; height:46px; font-size:1.2rem; }
+.input-area { display:flex; gap:8px; align-items:center; position:relative; padding:12px 16px 24px; border-top:1px solid var(--border); flex-shrink:0; background:rgba(247,247,248,.96); }
+.input-area input { flex:1; border:1px solid var(--border); border-radius:22px; padding:13px 16px; font-size:1rem; outline:none; min-width:0; }
+.input-area input::placeholder { color:#b4b4bb; font-weight:400; }
+.btn { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+#chat-send { background:var(--accent); color:#fff; border:none; cursor:pointer; border-radius:50%; width:46px; height:46px; font-size:1.2rem; flex-shrink:0; }
+.chat-plus { width:32px; height:32px; flex-shrink:0; border-radius:50%; border:1px solid var(--border); background:#fff; color:#8e8e93; font-size:1.25rem; line-height:1; padding:0; cursor:pointer; }
+.chat-plus[aria-expanded="true"] { color:var(--accent); border-color:var(--accent); }
+.helper-pop { position:absolute; left:10px; right:10px; bottom:118px; max-height:calc(100% - 132px); background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow); overflow-y:auto; z-index:8; padding:4px 0 8px; }
+.helper-label { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:#8e8e93; padding:10px 14px 4px; }
+.helper-row { display:block; width:100%; text-align:left; background:none; border:none; color:inherit; font:inherit; font-size:.9rem; line-height:1.35; padding:10px 14px; cursor:pointer; }
+.helper-row:hover, .helper-row:active { background:#f3f4f8; }
 .btn { border-radius:12px; padding:14px; width:100%; font-size:1rem; font-weight:550; margin-top:10px; }
 .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
 .list-view { flex:1; overflow-y:auto; padding:16px; }
@@ -190,7 +196,7 @@ body.in #app { display:flex; }
   #home-view .home-scroll { width:100%; }
   #app-chat-dock { width:100%; max-width:760px; margin:0 auto; }
   body.chat-sheet-open #chat-sheet-backdrop { position:absolute; inset:0; z-index:8; }
-  body.chat-sheet-open #chat-sheet-panel { position:absolute; left:0; right:0; bottom:0; max-height:min(88vh,100%); z-index:9; }
+  body.chat-sheet-open #chat-sheet-panel { position:absolute; left:0; right:0; bottom:0; min-height:min(70vh, 620px); max-height:min(88vh, 100%); z-index:9; }
   #customer-pane { display:block; grid-column:3; grid-row:1; min-height:0; overflow:auto; background:#fff; border-left:1px solid var(--border); z-index:2; }
   #customer-pane-body { padding:8px 18px 28px; }
   .input-area { padding-bottom:16px; }
@@ -256,23 +262,18 @@ body.in #app { display:flex; }
   </div>
   <div id="chat-composer-holder">
     <div id="chat-composer" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div id="helper-pop" class="helper-pop" hidden></div>
       <div class="chat-container" id="chat">
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.1.0</span>
+        <span id="app-version">Version beta 2.1.1</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
-      <div class="quick-actions" id="quick-actions">
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Add customer '">+ Customer</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Called '">Log activity</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Set reminder '">Set reminder</button>
-        <button type="button" class="chip" onclick="document.getElementById('chat-input').value='Who needs attention'">Who needs attention</button>
-      </div>
-      <div id="quick-toggle" onclick="toggleQuick()" style="text-align:center;padding:2px 0 6px;color:#8e8e93;font-size:.75rem;cursor:pointer;">▼ hide actions</div>
       <div class="input-area">
-        <input id="chat-input" type="text" placeholder="Type a command..." autocomplete="off">
-        <button onclick="sendMessage()">➤</button>
+        <button type="button" id="chat-plus" class="chat-plus" aria-label="What I can ask" aria-expanded="false" onclick="toggleHelper()">+</button>
+        <input id="chat-input" type="text" placeholder="ask what can I do for you?" autocomplete="off">
+        <button type="button" id="chat-send" onclick="sendMessage()" aria-label="Send">➤</button>
       </div>
     </div>
     <div id="product-tile" class="product-tile">
@@ -322,8 +323,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.1.0 = circle-fact chat from customers, activities, reminders, and orders.
-const APP_VERSION = 'beta 2.1.0';
+// Bump x on each PR. beta 2.1.1 = + helper list in the chat composer.
+const APP_VERSION = 'beta 2.1.1';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -452,7 +453,7 @@ let sharedSession = null;
 let orderImport = null;
 let uploadNotice = '';
 let pending = null;
-let quickOpen = true;
+let helperOpen = false;
 let chatUiCleared = false;
 let pendingReminderDoneId = null;
 const SCHEMA_CACHE_COL = /Could not find the '([^']+)' column of '([^']+)'/i;
@@ -530,18 +531,14 @@ function bindChrome() {
   document.querySelectorAll('label.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => showView(btn.getAttribute('for').replace('tab-', '')));
   });
-  const quick = document.getElementById('quick-actions');
   bindHomeKpiTips();
-  if (quick && !quick.dataset.bound) {
-    quick.dataset.bound = '1';
-    quick.onclick = e => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      if (btn.dataset.special === 'log') { showActivityMenu(); return; }
-      const input = document.getElementById('chat-input');
-      input.value = btn.dataset.fill || '';
-      input.focus();
-    };
+  if (!document.body.dataset.helperBound) {
+    document.body.dataset.helperBound = '1';
+    document.addEventListener('click', (e) => {
+      if (!helperOpen) return;
+      if (e.target.closest('#helper-pop') || e.target.closest('#chat-plus')) return;
+      closeHelper();
+    });
   }
 }
 bindChrome();
@@ -810,7 +807,7 @@ async function boot() {
     rememberTableColumns('reminders', reminders);
     document.getElementById('login-screen').style.display = 'none';
     document.body.classList.add('in'); document.getElementById('app').style.display = '';
-    renderQuick();
+    renderHelper();
     await addMessage('Welcome back McKinley', 'bot', false, false);
     await addMessage('Called Sarah Johnson about samples', 'user', false, false);
     await addMessage('Logged <strong>Call</strong> for Sarah Johnson: Talked about samples.', 'bot', true, false);
@@ -825,7 +822,7 @@ async function boot() {
   document.getElementById('login-screen').style.display = 'none';
   document.body.classList.add('in'); document.getElementById('app').style.display = '';
   await loadData();
-  renderQuick();
+  renderHelper();
   await restoreChat();
   syncChatComposerPlacement();
   showView('home');
@@ -1399,21 +1396,77 @@ function openProductOfDay() {
     <a class="btn" style="display:block;text-align:center;text-decoration:none;" href="${p.url}" target="_blank" rel="noopener">View on Amway.com</a>`);
 }
 
-function renderQuick() {
-  const actions = [
-    ['+ Customer', 'Add customer '],
-    ['Log activity', null],
-    ['Set reminder', 'Set reminder '],
-    ['Who needs attention', 'Who needs attention']
-  ];
-  document.getElementById('quick-actions').innerHTML = actions.map(([label, fill]) =>
-    `<button type="button" class="chip" data-fill="${fill || ''}" data-special="${label === 'Log activity' ? 'log' : ''}">${label}</button>`
-  ).join('');
+const HELPER_ITEMS = [
+  { group: 'Ask', label: 'When did I last contact…', fill: 'When did I last contact ' },
+  { group: 'Ask', label: 'Who have I talked to this week?', send: 'Who have I talked to this week?' },
+  { group: 'Ask', label: 'Who haven’t I contacted in 30 days?', send: 'Who haven’t I contacted in 30 days?' },
+  { group: 'Ask', label: 'What reminders are due today?', send: 'What reminders are due today?' },
+  { group: 'Ask', label: 'What’s coming up this week?', send: 'What’s coming up this week?' },
+  { group: 'Ask', label: 'How did I meet…', fill: 'How did I meet ' },
+  { group: 'Ask', label: 'How does … prefer to be contacted?', fill: 'How does  prefer to be contacted?', caret: 9 },
+  { group: 'Ask', label: 'Is … a prospect or a customer?', fill: 'Is  a prospect or a customer?', caret: 3 },
+  { group: 'Ask', label: 'Who are my Amway members?', send: 'Who are my Amway members?' },
+  { group: 'Ask', label: 'When is …’s membership anniversary?', fill: 'When is  membership anniversary?', caret: 8 },
+  { group: 'Ask', label: 'What did … buy, and what was the PV?', fill: 'What did  buy, and what was the PV?', caret: 9 },
+  { group: 'Ask', label: 'Which orders did I log this month?', send: 'Which orders did I log this month?' },
+  { group: 'Ask', label: 'Who became a customer this month?', send: 'Who became a customer this month?' },
+  { group: 'Ask', label: 'Which prospects have I not followed up with?', send: 'Which prospects have I not followed up with?' },
+  { group: 'Ask', label: 'What did I log for … last time?', fill: 'What did I log for ' },
+  { group: 'Log', label: 'Add', fill: 'Add customer ' },
+  { group: 'Log', label: 'Called', fill: 'Called ' },
+  { group: 'Log', label: 'Texted', fill: 'Texted ' },
+  { group: 'Log', label: 'Emailed', fill: 'Emailed ' },
+  { group: 'Log', label: 'Met', fill: 'Met with ' },
+  { group: 'Log', label: 'Bought', fill: 'Bought ' },
+  { group: 'Log', label: 'Sampled', fill: 'Sampled ' },
+  { group: 'Log', label: 'Followed up', fill: 'Followed up ' },
+  { group: 'Log', label: 'Reminder', fill: 'Set reminder ' },
+  { group: 'Log', label: 'Share', fill: 'Share with ' }
+];
+function renderHelper() {
+  const pop = document.getElementById('helper-pop');
+  if (!pop || pop.dataset.ready) return;
+  let group = '';
+  pop.innerHTML = HELPER_ITEMS.map((item, i) => {
+    const head = item.group !== group ? (group = item.group, '<div class="helper-label">' + esc(item.group) + '</div>') : '';
+    return head + '<button type="button" class="helper-row" data-helper="' + i + '">' + esc(item.label) + '</button>';
+  }).join('');
+  pop.dataset.ready = '1';
+  pop.onclick = (e) => {
+    const row = e.target.closest('[data-helper]');
+    if (!row) return;
+    pickHelper(Number(row.getAttribute('data-helper')));
+  };
 }
-function toggleQuick() {
-  quickOpen = !quickOpen;
-  document.getElementById('quick-actions').style.display = quickOpen ? 'flex' : 'none';
-  document.getElementById('quick-toggle').textContent = quickOpen ? '▼ hide actions' : '▲ show actions';
+function toggleHelper() {
+  renderHelper();
+  helperOpen = !helperOpen;
+  const pop = document.getElementById('helper-pop');
+  const btn = document.getElementById('chat-plus');
+  if (pop) pop.hidden = !helperOpen;
+  if (btn) btn.setAttribute('aria-expanded', helperOpen ? 'true' : 'false');
+}
+function closeHelper() {
+  helperOpen = false;
+  const pop = document.getElementById('helper-pop');
+  const btn = document.getElementById('chat-plus');
+  if (pop) pop.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function pickHelper(i) {
+  const item = HELPER_ITEMS[i];
+  closeHelper();
+  const input = document.getElementById('chat-input');
+  if (!input || !item) return;
+  if (item.send) {
+    input.value = item.send;
+    sendMessage();
+    return;
+  }
+  input.value = item.fill || '';
+  input.focus();
+  const caret = item.caret == null ? input.value.length : item.caret;
+  try { input.setSelectionRange(caret, caret); } catch (e) {}
 }
 function showActivityMenu() {
   const opts = ['Called', 'Texted', 'Emailed', 'Met with', 'Purchased', 'Sampled', 'Followed up', 'Open contact'];
@@ -2229,6 +2282,7 @@ async function answerAssistantQuery(text) {
 }
 
 async function sendMessage() {
+  closeHelper();
   const input = document.getElementById('chat-input');
   const text = input.value.trim();
   if (!text) return;
@@ -3711,7 +3765,7 @@ function startGuide() {
   const steps = [
     { title: 'Home', body: 'Your landing screen: weekly stats, top follow-ups with Done or Log contact, recent customers, and product of the day.', view: 'home', highlight: '#home-scroll' },
     { title: 'Assistant', body: 'The bar at the bottom is on every tab. Tap it to open the assistant—type “Add customer Jane Doe” or “Called Mike about samples.” Clear chat hides messages until you refresh; nothing is deleted from your account.', view: 'home', highlight: '#app-chat-dock', onPaint: () => openChatSheet(false) },
-    { title: 'Quick actions', body: 'These fill the box so you can finish the sentence. Log activity opens a menu first.', view: 'home', highlight: '#quick-actions', onPaint: () => openChatSheet(true) },
+    { title: 'Ask or log', body: 'Tap + for questions the assistant can answer, and for add, log, reminder, and share. A finished question sends. One that needs a name fills the box.', view: 'home', highlight: '#chat-plus', onPaint: () => openChatSheet(true) },
     { title: 'Customers', body: 'Everyone you track. Tap a name for history, call, and text. Use Edit customer to change their details or delete them (with confirmation). Import and export live here.', view: 'customers', highlight: '#customers-view', onPaint: () => closeChatSheet() },
     { title: 'Follow up', body: 'Chat reminders plus outreach protocols (Monthly, Quarterly, First order). Done logs an activity, then clears the reminder. Going quiet lists only customers with no protocol.', view: 'followup', highlight: '#followup-view', onPaint: () => closeChatSheet() },
     { title: 'Uploads', body: 'Upload a screenshot of Amway Customer Lists & Orders. Review the receipts, then save purchases to matching customers. CSV/vCard import stays on Customers.', view: 'uploads', highlight: '#uploads-view', onPaint: () => closeChatSheet() },
