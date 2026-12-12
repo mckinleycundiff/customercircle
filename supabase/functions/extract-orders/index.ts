@@ -7,9 +7,10 @@ const cors = {
 };
 
 const GROK_MS = 35000;
-const MAX_IMAGE_CHARS = 650_000;
-const MAX_IMAGE_BYTES = 480_000;
-const EXTRACT_ORDERS_BUILD = 'storage-path-v2';
+/** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
+const MAX_IMAGE_CHARS = 280_000;
+const MAX_IMAGE_BYTES = 200_000;
+const EXTRACT_ORDERS_BUILD = 'grok-retry-v3';
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
 
 function json(body: unknown, status = 200) {
@@ -225,11 +226,15 @@ async function fetchGrok(hop: string, url: string, payload: unknown): Promise<{ 
 function failPayload(fail: HopFail) {
   const missingKey = fail.status === 401 || fail.status === 403 || /XAI_API_KEY/.test(fail.error);
   const code = fail.timedOut ? 'timeout' : (missingKey ? 'missing_key' : 'upstream');
-  const message = code === 'timeout'
+  const grokHint = fail.error ? ' ' + String(fail.error).slice(0, 160) : '';
+  let message = code === 'timeout'
     ? 'The order reader timed out. Try a tighter crop of the list.'
     : code === 'missing_key'
       ? 'Order reader is not configured. Set XAI_API_KEY on extract-orders.'
-      : 'Could not reach the order reader (Grok HTTP ' + (fail.status || 'error') + ').';
+      : 'Could not reach the order reader (Grok HTTP ' + (fail.status || 'error') + ').' + grokHint;
+  if (code === 'upstream' && /image|too large|payload/i.test(fail.error)) {
+    message = 'That photo may be too large for Grok. Crop to the order list and try again.' + grokHint;
+  }
   return json({
     message,
     code,
@@ -423,32 +428,74 @@ Deno.serve(async (req) => {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
 
-    let result = await fetchGrok('responses', 'https://api.x.ai/v1/responses', {
+    console.log('extract-orders grok image', { imageChars: image.length, build: EXTRACT_ORDERS_BUILD });
+
+    const visionUserContent = [
+      { type: 'input_image', image_url: image, detail: 'low' },
+      { type: 'input_text', text: INSTRUCTIONS },
+    ];
+    const responsesBase: Record<string, unknown> = {
       model: 'grok-4.7',
-      input: [{
-        role: 'user',
-        content: [
-          { type: 'input_image', image_url: image, detail: 'low' },
-          { type: 'input_text', text: INSTRUCTIONS },
-        ],
-      }],
-      text: { format: { type: 'json_object' } },
-      reasoning: { effort: 'low' },
-    });
-    if ('fail' in result && result.fail.status === 400) {
-      result = await fetchGrok('chat', 'https://api.x.ai/v1/chat/completions', {
-        model: 'grok-4.7',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'image_url', image_url: { url: image, detail: 'low' } },
-            { type: 'text', text: INSTRUCTIONS },
-          ],
-        }],
-        response_format: { type: 'json_object' },
-      });
+      store: false,
+      input: [{ role: 'user', content: visionUserContent }],
+    };
+    const chatMessages = [{
+      role: 'user',
+      content: [
+        { type: 'image_url', image_url: { url: image, detail: 'low' } },
+        { type: 'text', text: INSTRUCTIONS },
+      ],
+    }];
+
+    type Hop = { hop: string; url: string; payload: Record<string, unknown> };
+    const grokHops: Hop[] = [
+      {
+        hop: 'responses',
+        url: 'https://api.x.ai/v1/responses',
+        payload: {
+          ...responsesBase,
+          text: { format: { type: 'json_object' } },
+          reasoning: { effort: 'low' },
+        },
+      },
+      {
+        hop: 'responses-no-reasoning',
+        url: 'https://api.x.ai/v1/responses',
+        payload: {
+          ...responsesBase,
+          text: { format: { type: 'json_object' } },
+        },
+      },
+      {
+        hop: 'responses-plain',
+        url: 'https://api.x.ai/v1/responses',
+        payload: { ...responsesBase },
+      },
+      {
+        hop: 'chat',
+        url: 'https://api.x.ai/v1/chat/completions',
+        payload: {
+          model: 'grok-4.7',
+          messages: chatMessages,
+          response_format: { type: 'json_object' },
+        },
+      },
+      {
+        hop: 'chat-plain',
+        url: 'https://api.x.ai/v1/chat/completions',
+        payload: { model: 'grok-4.7', messages: chatMessages },
+      },
+    ];
+
+    let result: { ok: Response } | { fail: HopFail } = { fail: { hop: 'responses', status: 0, error: 'no hop ran' } };
+    let lastFail: HopFail = result.fail;
+    for (const step of grokHops) {
+      result = await fetchGrok(step.hop, step.url, step.payload);
+      if ('ok' in result) break;
+      lastFail = result.fail;
+      if (result.fail.status !== 400) break;
     }
-    if ('fail' in result) return failPayload(result.fail);
+    if ('fail' in result) return failPayload(lastFail);
 
     const data = await result.ok.json();
     const extracted = ordersFromGrok(data);
