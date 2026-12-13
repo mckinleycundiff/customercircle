@@ -178,15 +178,12 @@ label { display:block; font-size:.8rem; color:var(--dim); margin-top:12px; }
 .tips-logo { display:block; margin:0 auto 8px; }
 .tips-workflow h2 { font-size:1.45rem; font-weight:650; line-height:1.25; margin:8px 0 10px; }
 .tips-tagline { color:var(--dim); font-size:1.02rem; line-height:1.45; max-width:320px; margin:0 auto; }
-.tips-lead { font-size:1.05rem; line-height:1.5; }
-.tips-note { color:var(--dim); font-size:.95rem; line-height:1.45; margin-top:10px; }
 .tips-kicker { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; margin-top:4px; }
 .tips-path { list-style:none; margin:14px auto 0; padding:0; max-width:300px; text-align:left; }
 .tips-path li { background:#fff; border:1px solid var(--border); border-radius:14px; padding:12px 14px; font-weight:600; box-shadow:var(--shadow); }
 .tips-path li + li { margin-top:22px; position:relative; }
 .tips-path li + li::before { content:'→'; position:absolute; top:-17px; left:0; right:0; text-align:center; color:#38539A; font-size:.9rem; line-height:1; }
-.tips-inline-icon { display:inline-flex; align-items:center; gap:4px; color:#38539A; font-weight:700; vertical-align:middle; }
-.tips-inline-icon svg, .tips-tour-row strong svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0; }
+.tips-tour-row strong svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0; }
 .tips-tour { margin-top:6px; text-align:left; }
 .tips-tour-row { background:#fff; border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin-bottom:8px; box-shadow:var(--shadow); }
 .tips-tour-row strong { display:flex; align-items:center; gap:8px; color:#38539A; font-size:.8rem; letter-spacing:.04em; text-transform:uppercase; margin-bottom:3px; }
@@ -3918,28 +3915,26 @@ function tipsWorkflowBody(step) {
     return html;
   }
   if (step === 2) {
-    return '<h2 id="tips-title">Upload customers into CustomerCircle.</h2>'
-      + '<p class="tips-lead">Open the <span class="tips-inline-icon">' + tipsPeopleIcon() + 'People</span> tab and tap Import.</p>'
-      + '<p class="tips-note">Choose the CSV you exported from Amway.</p>';
+    const rows = [
+      ['Home', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>', 'Stats, follow-ups, and recent activity.'],
+      ['People', tipsPeopleIcon(), 'Everyone in your circle. Tap a name, or Import to add customers.'],
+      ['Follow up', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>', 'Reminders that are due, and people going quiet.'],
+      ['Uploads', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>', 'Save purchases from an Amway orders screenshot.'],
+      ['Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8M8 14h5"/><path d="M5 18.5 3 21v-3.5A8 8 0 1 1 12 20H7"/></svg>', 'The bar at the bottom. Ask a question or log a contact.']
+    ];
+    return '<h2 id="tips-title">Get familiar with the app.</h2><div class="tips-tour">'
+      + rows.map(r => '<div class="tips-tour-row"><strong>' + r[1] + r[0] + '</strong><span>' + r[2] + '</span></div>').join('')
+      + '</div>';
   }
-  const rows = [
-    ['Home', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>', 'Stats, follow-ups, and recent activity.'],
-    ['People', tipsPeopleIcon(), 'Everyone in your circle. Tap a name, or Import to add customers.'],
-    ['Follow up', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>', 'Reminders that are due, and people going quiet.'],
-    ['Uploads', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>', 'Save purchases from an Amway orders screenshot.'],
-    ['Chat', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10h8M8 14h5"/><path d="M5 18.5 3 21v-3.5A8 8 0 1 1 12 20H7"/></svg>', 'The bar at the bottom. Ask a question or log a contact.']
-  ];
-  return '<h2 id="tips-title">Get familiar with the app.</h2><div class="tips-tour">'
-    + rows.map(r => '<div class="tips-tour-row"><strong>' + r[1] + r[0] + '</strong><span>' + r[2] + '</span></div>').join('')
-    + '</div>';
+  return '';
 }
 
 function paintTipsWorkflow() {
   const root = document.getElementById('tips-workflow');
   if (!root) return;
-  const total = 4;
+  const total = 3;
   const last = tipsWorkflowStep === total - 1;
-  const align = tipsWorkflowStep === 3 ? 'tips-start' : 'tips-center';
+  const align = tipsWorkflowStep === 2 ? 'tips-start' : 'tips-center';
   let dots = '';
   for (let n = 0; n < total; n++) dots += '<i' + (n === tipsWorkflowStep ? ' class="on"' : '') + '></i>';
   root.innerHTML = '<div class="tips-top"><button type="button" class="tips-close" id="tips-close" aria-label="Close">×</button></div>'
