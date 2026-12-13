@@ -12,8 +12,13 @@
 import { createClient } from '@supabase/supabase-js';
 
 const JAMES_EMAIL = 'james.dean.demo+customercircle@gmail.com';
-const JAMES_PASSWORD = 'JamesDeanDemo2026!';
+const JAMES_PASSWORD = process.env.JAMES_DEMO_PASSWORD || '';
 const RECIPIENT_EMAIL = 'mckinleycundiff@gmail.com';
+
+if (!JAMES_PASSWORD) {
+  console.error('Set JAMES_DEMO_PASSWORD in the environment. Do not commit it.');
+  process.exit(1);
+}
 
 const url = process.env.SUPABASE_URL || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEYS;
@@ -119,7 +124,6 @@ async function main() {
   await ensureShare(jamesId, recipientId);
 
   console.log('\nDone. Sign in as McKinley → More → Shared with me → James Dean.');
-  console.log('Optional James login (demo only):', JAMES_EMAIL, '/', JAMES_PASSWORD);
 }
 
 main().catch((e) => {
