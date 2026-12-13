@@ -18,6 +18,26 @@ function serviceKey() {
   return parsed.default || Object.values(parsed)[0];
 }
 
+const GROK_DAILY_LIMIT = 15;
+
+async function takeGrokCall(
+  admin: { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }> },
+  userId: string,
+): Promise<Response | null> {
+  const { data, error } = await admin.rpc('consume_grok_call', { p_user_id: userId, p_limit: GROK_DAILY_LIMIT });
+  if (!error && data === true) return null;
+  const msg = (error && error.message) || '';
+  const missing = !!error && (error.code === 'PGRST202' || /consume_grok_call|schema cache/i.test(msg));
+  if (missing) {
+    return json({ message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.', code: 'limit_config' }, 503);
+  }
+  if (error) {
+    console.error('interpret quota', msg.slice(0, 180));
+    return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
+  }
+  return json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429);
+}
+
 function outputText(data: { output_text?: string; output?: { content?: { text?: string }[] }[] }) {
   if (data.output_text) return data.output_text;
   const chunks: string[] = [];
@@ -36,12 +56,6 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await admin.auth.getUser(jwt);
     if (userError || !userData.user) return json({ message: 'Sign in first.' }, 401);
     const user = userData.user;
-    const day = new Date().toISOString().slice(0, 10);
-    const { data: row } = await admin.from('grok_usage').select('calls').eq('user_id', user.id).eq('day', day).maybeSingle();
-    const calls = row?.calls || 0;
-    if (calls >= 15) return json({ message: 'Grok limit reached for today. Send one command at a time.' }, 429);
-    await admin.from('grok_usage').upsert({ user_id: user.id, day, calls: calls + 1 });
-
     const body = await req.json();
     const text = String(body.text || '').slice(0, 1000);
     const names = Array.isArray(body.customers) ? body.customers.map((n: unknown) => String(n)).slice(0, 200) : [];
@@ -55,6 +69,8 @@ Deno.serve(async (req) => {
     ].join('\n');
 
     const payload = { model: 'grok-4.7', input: instructions, reasoning: { effort: 'low' } };
+    const firstCharge = await takeGrokCall(admin, user.id);
+    if (firstCharge) return firstCharge;
     let res = await fetch('https://api.x.ai/v1/responses', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },
@@ -62,6 +78,8 @@ Deno.serve(async (req) => {
     });
     if (res.status === 400) {
       delete (payload as { reasoning?: unknown }).reasoning;
+      const retryCharge = await takeGrokCall(admin, user.id);
+      if (retryCharge) return retryCharge;
       res = await fetch('https://api.x.ai/v1/responses', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },

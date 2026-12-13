@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!-- GitHub Pages cannot set HTTP response headers. These meta tags are the protections a static file can actually apply. frame-ancestors, HSTS, and X-Content-Type-Options are ignored in meta tags. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.amway.com https://*.amway.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' https://accounts.google.com https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self' https://*.supabase.co https://accounts.google.com; manifest-src 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#f7f7f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CustomerCircle">
@@ -384,8 +387,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.0 = getting-started tips on each signed-in visit.
-const APP_VERSION = 'beta 2.2.0';
+// Bump x on each PR. beta 2.2.1 = sharing XSS, find_ibo auth, Grok daily cap.
+const APP_VERSION = 'beta 2.2.1';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -810,8 +813,25 @@ function daysUntilWeekday(target) {
 function addDays(n) {
   const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10);
 }
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c])); }
-function escAttr(s) { return String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, '&#39;'); }
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, function (c) {
+    return '&#' + c.charCodeAt(0) + ';';
+  });
+}
+function escAttr(s) { return esc(s); }
+function safeTelHref(phone) {
+  const cleaned = String(phone ?? '').replace(/[^\d+().\-\s]/g, '');
+  return cleaned.trim() ? 'tel:' + cleaned : '';
+}
+function safeSmsHref(phone) {
+  const tel = safeTelHref(phone);
+  return tel ? 'sms:' + tel.slice(4) : '';
+}
+function safeMailHref(email) {
+  const cleaned = String(email ?? '').trim();
+  if (!/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(cleaned)) return '';
+  return 'mailto:' + cleaned;
+}
 function displayName() {
   const m = currentUser?.user_metadata || {};
   return (m.full_name || m.name || '').trim();
@@ -2347,16 +2367,71 @@ function sanitizeQuerySpec(query, originalText) {
   return spec;
 }
 
+const GROK_DAILY_LIMIT = 15;
+const GROK_LIMIT_MESSAGE = 'Grok limit reached for today. Try again tomorrow.';
+let grokFlight = false;
+let sendBusy = false;
+function grokUtcDay() { return new Date().toISOString().slice(0, 10); }
+function grokCountState() {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem('cc-grok-count') || 'null');
+    if (!parsed || parsed.day !== grokUtcDay()) return 0;
+    return Number(parsed.n) || 0;
+  } catch (e) { return 0; }
+}
+function grokBlockedToday() {
+  try { if (sessionStorage.getItem('cc-grok-block') === grokUtcDay()) return true; } catch (e) {}
+  return grokCountState() >= GROK_DAILY_LIMIT;
+}
+function noteGrokAttempt() {
+  try {
+    const n = grokCountState() + 1;
+    sessionStorage.setItem('cc-grok-count', JSON.stringify({ day: grokUtcDay(), n }));
+    if (n >= GROK_DAILY_LIMIT) sessionStorage.setItem('cc-grok-block', grokUtcDay());
+  } catch (e) {}
+}
+function blockGrokToday() {
+  try { sessionStorage.setItem('cc-grok-block', grokUtcDay()); } catch (e) {}
+}
+function grokLimitError() {
+  const err = new Error(GROK_LIMIT_MESSAGE);
+  err.code = 'limit';
+  return err;
+}
+async function readFunctionError(error) {
+  let message = 'Grok could not read that. Try one command at a time.';
+  let status = 0;
+  try {
+    if (error && error.context) {
+      status = error.context.status || 0;
+      if (typeof error.context.json === 'function') {
+        const body = await error.context.json();
+        if (body && body.message) message = body.message;
+      }
+    }
+  } catch (e) {}
+  if (status === 429 || /limit reached/i.test(message)) {
+    blockGrokToday();
+    message = GROK_LIMIT_MESSAGE;
+  }
+  return message;
+}
 async function classifyQuestionWithGrok(text) {
   if (MOCK_PREVIEW) return null;
+  if (grokBlockedToday() || grokFlight) return null;
+  grokFlight = true;
+  noteGrokAttempt();
   try {
     const { data, error } = await sb.functions.invoke('smooth-function', {
       body: { mode: 'classify-question', text: String(text || '').slice(0, 1000), customers: customers.map(c => c.name).slice(0, 200) }
     });
-    if (error || !data || !data.query) return null;
+    if (error) { await readFunctionError(error); return null; }
+    if (!data || !data.query) return null;
     return sanitizeQuerySpec(data.query, text);
   } catch (e) {
     return null;
+  } finally {
+    grokFlight = false;
   }
 }
 
@@ -2375,10 +2450,12 @@ async function answerAssistantQuery(text) {
 }
 
 async function sendMessage() {
+  if (sendBusy) return;
   closeHelper();
   const input = document.getElementById('chat-input');
   const text = input.value.trim();
   if (!text) return;
+  sendBusy = true;
   input.value = '';
   await addMessage(esc(text), 'user', true);
   showThinking();
@@ -2422,6 +2499,7 @@ async function sendMessage() {
   } catch (err) {
     await addMessage('Something went wrong: ' + esc(err.message));
   } finally {
+    sendBusy = false;
     hideThinking();
   }
 }
@@ -2458,8 +2536,8 @@ function normalizeUtterance(text) {
 }
 function missedClause(clause) {
   const who = (clause.match(/\b(?:called|texted|emailed|bought|purchased|sampled|met with)\s+(.+?)(?:\s+about\b|[.,]|$)/i) || [])[1];
-  if (who) return "I don't see " + who.replace(/[.,]+$/, '') + " in your customers.";
-  return 'I couldn\'t read "' + clause + '".';
+  if (who) return "I don't see " + esc(who.replace(/[.,]+$/, '')) + " in your customers.";
+  return 'I couldn\'t read "' + esc(clause) + '".';
 }
 function planSequence(clauses) {
   const plans = [];
@@ -2622,18 +2700,19 @@ function dropPlan(i) {
   if (row) row.remove();
 }
 async function interpretWithGrok(text) {
-  const { data, error } = await sb.functions.invoke('smooth-function', {
-    body: { text: text.slice(0, 1000), customers: customers.map(c => c.name) }
-  });
-  if (error) {
-    let message = 'Grok could not read that. Try one command at a time.';
-    try {
-      const body = await error.context.json();
-      if (body && body.message) message = body.message;
-    } catch (e) {}
-    return { error: message };
+  if (grokBlockedToday()) return { error: GROK_LIMIT_MESSAGE };
+  if (grokFlight) return { error: 'Grok is already working on a request.' };
+  grokFlight = true;
+  noteGrokAttempt();
+  try {
+    const { data, error } = await sb.functions.invoke('smooth-function', {
+      body: { text: text.slice(0, 1000), customers: customers.map(c => c.name).slice(0, 200) }
+    });
+    if (error) return { error: await readFunctionError(error) };
+    return data || {};
+  } finally {
+    grokFlight = false;
   }
-  return data || {};
 }
 
 const registry = [];
@@ -2704,6 +2783,7 @@ register({
   run: async (text) => {
     const lookup = text.replace(/^share with\b/i, '').replace(/^ibo\b/i, '').trim();
     if (!lookup) { await addMessage('Use Share with name@email.com or Share with IBO 123456.'); return; }
+    if (!currentUser) { await addMessage('Sign in first.'); return; }
     const { data, error } = await sb.rpc('find_ibo', { lookup });
     if (error) { await addMessage('Sharing is not ready yet. Run the find_ibo SQL in Supabase, then try again.'); return; }
     if (!data) { await addMessage('No IBO found for ' + lookup + '. They need an account, and an IBO number only works after they save it in More.'); return; }
@@ -3024,6 +3104,14 @@ async function extractOrdersFromPhoto(image) {
   if (MOCK_PREVIEW) {
     return { orders: previewExtractedOrders(), code: 'ok', message: '' };
   }
+  if (grokBlockedToday()) throw grokLimitError();
+  if (grokFlight) {
+    const err = new Error('Grok is already working on a request.');
+    err.code = 'busy';
+    throw err;
+  }
+  grokFlight = true;
+  try {
   let session = null;
   try {
     const first = await sb.auth.getSession();
@@ -3053,6 +3141,7 @@ async function extractOrdersFromPhoto(image) {
     throw err;
   }
   let res;
+  noteGrokAttempt();
   try {
     res = await fetch(String(SUPABASE_URL).replace(/\/$/, '') + '/functions/v1/extract-orders', {
       method: 'POST',
@@ -3089,8 +3178,9 @@ async function extractOrdersFromPhoto(image) {
     } else if (res.status === 400 && body.code === 'bad_path') {
       fallback = body.message || 'Invalid screenshot path.';
     }
-    const err = new Error(formatExtractError(body, fallback, res.status));
-    err.code = body.code || (gateway ? 'gateway' : (res.status === 401 ? 'auth' : 'api'));
+    if (res.status === 429 || body.code === 'limit') blockGrokToday();
+    const err = new Error(formatExtractError(body, res.status === 429 ? (body.message || GROK_LIMIT_MESSAGE) : fallback, res.status));
+    err.code = body.code || (res.status === 429 ? 'limit' : (gateway ? 'gateway' : (res.status === 401 ? 'auth' : 'api')));
     throw err;
   }
   try { await sb.storage.from('order-screenshots').remove([path]); } catch (rm) {}
@@ -3114,6 +3204,9 @@ async function extractOrdersFromPhoto(image) {
     grok_status: body && body.grok_status,
     grok_error: (body && body.grok_error) || ''
   };
+  } finally {
+    grokFlight = false;
+  }
 }
 function resetOrderImport() {
   orderImport = null;
@@ -3265,10 +3358,12 @@ async function saveReviewedOrders() {
   if (currentView === 'home') renderHome();
   await addMessage(uploadNotice);
 }
+let orderReadBusy = false;
 async function handleOrderPhoto(event) {
   const file = event.target.files && event.target.files[0];
   event.target.value = '';
-  if (!file) return;
+  if (!file || orderReadBusy) return;
+  orderReadBusy = true;
   orderImport = { phase: 'reading', preview: '', error: '', rows: [] };
   renderUploads();
   try {
@@ -3291,6 +3386,8 @@ async function handleOrderPhoto(event) {
       error: err.message || 'Could not reach the order reader. Try again in a moment.',
       rows: []
     };
+  } finally {
+    orderReadBusy = false;
   }
   renderUploads();
 }
@@ -3350,10 +3447,28 @@ function sharedLastLine(customerId) {
   return 'No activity yet';
 }
 
+function bindSharedClicks(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-shared-owner]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-shared-owner');
+      const row = sharesReceived.find(s => String(s.owner_id) === id);
+      openSharedCircle(id, row && row.owner_label);
+    });
+  });
+  root.querySelectorAll('[data-shared-customer]').forEach(el => {
+    el.addEventListener('click', () => openSharedCustomerCard(el.getAttribute('data-shared-customer')));
+  });
+}
+function showSharedHtml(html) {
+  openModal(html);
+  const root = isWide() ? document.getElementById('customer-pane-body') : document.getElementById('modal-content');
+  bindSharedClicks(root);
+}
 function renderSharedCircleListHtml() {
   const label = esc(sharedSession.ownerLabel);
   const list = sharedSession.customers.length ? sharedSession.customers.map(c =>
-    `<div class="attention-card" onclick="openSharedCustomerCard('${escAttr(c.id)}')"><strong>${esc(c.name)}</strong>
+    `<div class="attention-card" data-shared-customer="${esc(c.id)}"><strong>${esc(c.name)}</strong>
     <p style="color:var(--dim);font-size:.85rem;margin-top:4px;">Last · ${esc(sharedLastLine(c.id))}</p></div>`
   ).join('') : '<div class="empty">No customers in this circle.</div>';
   return `<button class="modal-close" onclick="closeSharedView()">×</button>
@@ -3365,7 +3480,7 @@ function renderSharedCircleListHtml() {
 
 function openSharedCircleFromSession() {
   if (!sharedSession) return;
-  openModal(renderSharedCircleListHtml());
+  showSharedHtml(renderSharedCircleListHtml());
 }
 
 async function openSharedCircle(ownerId, ownerLabel) {
@@ -3381,7 +3496,7 @@ async function openSharedCircle(ownerId, ownerLabel) {
     customers: data.customers || [],
     activities: data.activities || []
   };
-  openModal(renderSharedCircleListHtml());
+  showSharedHtml(renderSharedCircleListHtml());
 }
 
 function openSharedCustomerCard(customerId) {
@@ -3389,12 +3504,14 @@ function openSharedCustomerCard(customerId) {
   const c = sharedSession.customers.find(x => x.id === customerId);
   if (!c) return;
   const acts = sharedSession.activities.filter(a => a.customer_id === customerId).slice(0, 10);
-  const phone = c.phone ? `<a href="tel:${esc(c.phone)}">Call</a> · <a href="sms:${esc(c.phone)}">Text</a>` : '';
+  const tel = safeTelHref(c.phone);
+  const sms = safeSmsHref(c.phone);
+  const phone = tel ? `<a href="${esc(tel)}">Call</a> · <a href="${esc(sms)}">Text</a>` : '';
   const rows = acts.length ? acts.map(a =>
     `<div class="history-head" style="padding:10px 0;border-bottom:1px solid var(--border);font-size:.86rem;grid-template-columns:78px 78px 1fr;">
-      <span>${formatDate(a.date)}</span><span>${esc(a.type)}</span><span>${esc(purchaseLine(a))}</span></div>`
+      <span>${esc(formatDate(a.date))}</span><span>${esc(a.type)}</span><span>${esc(purchaseLine(a))}</span></div>`
   ).join('') : '<div style="color:var(--dim);padding:16px 0;">No activity yet</div>';
-  openModal(`<button class="modal-close" onclick="closeSharedView()">×</button>
+  showSharedHtml(`<button class="modal-close" onclick="closeSharedView()">×</button>
     <button class="btn ghost" style="width:auto;padding:8px 12px;margin-top:0;" onclick="openSharedCircleFromSession()">Back</button>
     <div class="heard-label">Shared · ${esc(sharedSession.ownerLabel)}</div>
     <h2 style="font-size:1.3rem;">${esc(c.name)}</h2>
@@ -3410,13 +3527,14 @@ async function renderMore() {
   const sharedBlock = sharesReceived.length
     ? sharesReceived.map(s => {
         const sharedLabel = s.shared_at ? formatDate(String(s.shared_at).slice(0, 10)) : '—';
-        return `<div class="attention-card" onclick="openSharedCircle('${escAttr(s.owner_id)}', '${escAttr(s.owner_label || 'IBO')}')">
+        return `<div class="attention-card" data-shared-owner="${esc(s.owner_id)}">
         <strong>${esc(s.owner_label || 'IBO')}</strong>
         <p style="color:var(--dim);font-size:.85rem;margin-top:4px;">${Number(s.customer_count) || 0} customer${Number(s.customer_count) === 1 ? '' : 's'} · shared ${esc(sharedLabel)}</p>
       </div>`;
       }).join('')
     : '<div class="empty" style="padding:24px 16px;">No one has shared a circle with you yet.</div>';
-  document.getElementById('more-view').innerHTML = `
+  const moreRoot = document.getElementById('more-view');
+  moreRoot.innerHTML = `
     <h3 style="margin-bottom:8px;">Your IBO number</h3>
     <p style="color:var(--dim);font-size:.9rem;">Save this so another IBO can share with you by number.</p>
     <input id="my-ibo" class="field" placeholder="Your IBO number" value="${esc(myIbo)}">
@@ -3433,6 +3551,7 @@ async function renderMore() {
     <textarea id="feedback-text" class="field" rows="4" placeholder="What happened?"></textarea>
     <button class="btn" onclick="sendFeedback()">Send feedback</button>
     <button class="btn ghost" onclick="signOut()">Sign out</button>`;
+  bindSharedClicks(moreRoot);
 }
 async function saveMyIbo() {
   const amway_id = document.getElementById('my-ibo').value.trim();
@@ -3464,8 +3583,12 @@ async function sendFeedback() {
 
 function customerContactLine(c) {
   const bits = [];
-  if (c.phone) bits.push('<a href="tel:' + escAttr(c.phone) + '">Call</a> · <a href="sms:' + escAttr(c.phone) + '">Text</a>');
-  if (c.email) bits.push('<a href="mailto:' + escAttr(c.email) + '">' + esc(c.email) + '</a>');
+  const tel = safeTelHref(c.phone);
+  const sms = safeSmsHref(c.phone);
+  const mail = safeMailHref(c.email);
+  if (tel) bits.push('<a href="' + esc(tel) + '">Call</a> · <a href="' + esc(sms) + '">Text</a>');
+  if (mail) bits.push('<a href="' + esc(mail) + '">' + esc(c.email) + '</a>');
+  else if (c.email) bits.push(esc(c.email));
   return bits.length ? bits.join(' · ') : '<span style="color:var(--dim);">No phone or email</span>';
 }
 function customerDetailHeader(c) {
