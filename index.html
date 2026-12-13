@@ -203,6 +203,22 @@ label { display:block; font-size:.8rem; color:var(--dim); margin-top:12px; }
 .tips-import h3 { font-size:1.05rem; font-weight:650; }
 .tips-import .btn { margin-top:10px; }
 .tips-import-note { margin-top:12px; font-size:.9rem; line-height:1.4; color:#1b7f3a; }
+.tips-workflow.tips-fit .tips-body { padding:2px 16px 2px; }
+.tips-workflow.tips-fit .tips-foot { padding:4px 16px 12px; }
+.tips-workflow.tips-fit .tips-dots { margin-bottom:6px; }
+.tips-workflow.tips-fit h2 { font-size:1.2rem; margin:0 0 2px; }
+.tips-workflow.tips-fit .tips-kicker { margin-top:0; }
+.tips-workflow.tips-fit .tips-path { margin:6px auto 0; }
+.tips-workflow.tips-fit .tips-path li { padding:6px 12px; border-radius:10px; font-size:.92rem; }
+.tips-workflow.tips-fit .tips-path li + li { margin-top:14px; }
+.tips-workflow.tips-fit .tips-path li + li::before { top:-12px; font-size:.75rem; }
+.tips-workflow.tips-fit .tips-ask { margin-top:8px; font-size:.98rem; }
+.tips-workflow.tips-fit .tips-choice { margin-top:6px; }
+.tips-workflow.tips-fit .tips-choice .btn { padding:10px 12px; }
+.tips-workflow.tips-fit .tips-import { margin-top:8px; padding:8px 12px 10px; }
+.tips-workflow.tips-fit .tips-import h3 { font-size:.95rem; }
+.tips-workflow.tips-fit .tips-import .btn { margin-top:6px; padding:10px 12px; }
+.tips-workflow.tips-fit .tips-import-note { margin-top:6px; }
 .heard-label { font-size:.72rem; letter-spacing:.04em; text-transform:uppercase; color:#38539A; font-weight:700; margin-bottom:6px; }
 .heard-actions { display:flex; gap:8px; margin-top:10px; }
 .heard-actions .btn { width:auto; margin:0; padding:8px 16px; font-size:.9rem; }
@@ -3901,12 +3917,14 @@ function tipsWorkflowBody(step) {
     const noOn = tipsImportNow === false;
     let html = '<h2 id="tips-title">Import your customers.</h2>'
       + '<p class="tips-kicker">How to</p>'
-      + '<ol class="tips-path">' + hops.map(h => '<li>' + h + '</li>').join('') + '</ol>'
-      + '<p class="tips-ask" id="tips-import-ask">Would you like to import now?</p>'
-      + '<div class="tips-choice" role="group" aria-labelledby="tips-import-ask">'
-      + '<button type="button" class="btn ghost" id="tips-import-no" aria-pressed="' + (noOn ? 'true' : 'false') + '">No</button>'
-      + '<button type="button" class="btn" id="tips-import-yes" aria-pressed="' + (yesOn ? 'true' : 'false') + '">Yes</button>'
-      + '</div>';
+      + '<ol class="tips-path">' + hops.map(h => '<li>' + h + '</li>').join('') + '</ol>';
+    if (!noOn) {
+      html += '<p class="tips-ask" id="tips-import-ask">Would you like to import now?</p>'
+        + '<div class="tips-choice" role="group" aria-labelledby="tips-import-ask">'
+        + '<button type="button" class="btn ghost" id="tips-import-no" aria-pressed="false">No</button>'
+        + '<button type="button" class="btn" id="tips-import-yes" aria-pressed="' + (yesOn ? 'true' : 'false') + '">Yes</button>'
+        + '</div>';
+    }
     if (yesOn) {
       html += '<div class="tips-import">' + customerImportControlHtml()
         + (tipsImportNote ? '<p class="tips-import-note">' + esc(tipsImportNote) + '</p>' : '')
@@ -3935,6 +3953,7 @@ function paintTipsWorkflow() {
   const total = 3;
   const last = tipsWorkflowStep === total - 1;
   const align = tipsWorkflowStep === 2 ? 'tips-start' : 'tips-center';
+  root.classList.toggle('tips-fit', tipsWorkflowStep === 1);
   let dots = '';
   for (let n = 0; n < total; n++) dots += '<i' + (n === tipsWorkflowStep ? ' class="on"' : '') + '></i>';
   root.innerHTML = '<div class="tips-top"><button type="button" class="tips-close" id="tips-close" aria-label="Close">×</button></div>'
@@ -3968,8 +3987,6 @@ function paintTipsWorkflow() {
     tipsImportNow = false;
     paintTipsWorkflow();
   };
-  const importPanel = root.querySelector('.tips-import');
-  if (importPanel) importPanel.scrollIntoView({ block: 'nearest' });
   if (!root.hasAttribute('tabindex')) root.tabIndex = -1;
   root.focus({ preventScroll: true });
 }
