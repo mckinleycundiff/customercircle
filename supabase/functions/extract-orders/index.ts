@@ -10,7 +10,8 @@ const GROK_MS = 35000;
 /** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
 const MAX_IMAGE_CHARS = 280_000;
 const MAX_IMAGE_BYTES = 200_000;
-const EXTRACT_ORDERS_BUILD = 'grok-signed-url-v1';
+const EXTRACT_ORDERS_BUILD = 'grok-quota-v1';
+const GROK_DAILY_LIMIT = 15;
 const SIGNED_URL_SECONDS = 120;
 const VISION_MODELS = ['grok-4.7', 'grok-2-vision-1212', 'grok-2-vision-0811'] as const;
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
@@ -26,6 +27,27 @@ function serviceKey() {
   if (!raw) throw new Error('No server key');
   const parsed = JSON.parse(raw);
   return parsed.default || Object.values(parsed)[0];
+}
+
+async function takeGrokCall(
+  admin: { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }> },
+  userId: string,
+): Promise<Response | null> {
+  const { data, error } = await admin.rpc('consume_grok_call', { p_user_id: userId, p_limit: GROK_DAILY_LIMIT });
+  if (!error && data === true) return null;
+  const msg = (error && error.message) || '';
+  const missing = !!error && (error.code === 'PGRST202' || /consume_grok_call|schema cache/i.test(msg));
+  if (missing) {
+    return json({
+      message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.',
+      code: 'limit_config',
+    }, 503);
+  }
+  if (error) {
+    console.error('extract-orders quota', msg.slice(0, 180));
+    return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
+  }
+  return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
 }
 
 function partText(part: unknown): string {
@@ -196,11 +218,20 @@ async function snippetFromResponse(res: Response): Promise<string> {
   }
 }
 
-async function fetchGrok(hop: string, url: string, payload: unknown): Promise<{ ok: Response } | { fail: HopFail }> {
+async function fetchGrok(
+  hop: string,
+  url: string,
+  payload: unknown,
+  beforeCall?: () => Promise<Response | null>,
+): Promise<{ ok: Response } | { fail: HopFail } | { limit: Response }> {
   const key = Deno.env.get('XAI_API_KEY') || '';
   if (!key) {
     console.error('extract-orders missing XAI_API_KEY');
     return { fail: { hop, status: 0, error: 'XAI_API_KEY is not set on extract-orders' } };
+  }
+  if (beforeCall) {
+    const limited = await beforeCall();
+    if (limited) return { limit: limited };
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GROK_MS);
@@ -434,18 +465,6 @@ Deno.serve(async (req) => {
         orders: [],
       }, loaded.path ? 200 : 400);
     }
-    const day = new Date().toISOString().slice(0, 10);
-    try {
-      const { data: row, error: usageErr } = await admin.from('grok_usage').select('calls').eq('user_id', user.id).eq('day', day).maybeSingle();
-      if (usageErr) console.error('extract-orders usage select', usageErr.message);
-      const calls = row?.calls || 0;
-      if (calls >= 15) return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
-      const { error: upErr } = await admin.from('grok_usage').upsert({ user_id: user.id, day, calls: calls + 1 });
-      if (upErr) console.error('extract-orders usage upsert', upErr.message);
-    } catch (e) {
-      console.error('extract-orders usage throw', e instanceof Error ? e.message : String(e));
-    }
-
     if (!Deno.env.get('XAI_API_KEY')) {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
@@ -509,10 +528,11 @@ Deno.serve(async (req) => {
       ];
     }
 
-    async function runHopChain(hops: Hop[]): Promise<{ ok: Response } | { fail: HopFail }> {
+    async function runHopChain(hops: Hop[]): Promise<{ ok: Response } | { fail: HopFail } | { limit: Response }> {
       let lastFail: HopFail = { hop: 'init', status: 0, error: 'no hop ran' };
       for (const step of hops) {
-        const hopResult = await fetchGrok(step.hop, step.url, step.payload);
+        const hopResult = await fetchGrok(step.hop, step.url, step.payload, () => takeGrokCall(admin, user.id));
+        if ('limit' in hopResult) return hopResult;
         if ('ok' in hopResult) return hopResult;
         lastFail = hopResult.fail;
         if (hopResult.fail.status !== 400) return { fail: lastFail };
@@ -537,6 +557,7 @@ Deno.serve(async (req) => {
     for (const source of imageSources) {
       for (const model of VISION_MODELS) {
         const chain = await runHopChain(grokHopsFor(source.url, model));
+        if ('limit' in chain) return chain.limit;
         if ('ok' in chain) {
           grokOk = chain.ok;
           break outer;

@@ -10,6 +10,10 @@ Apply [`migrations/20261205120000_customer_type_amway_membership.sql`](migration
 
 Apply [`migrations/20261205220000_activity_order_fields.sql`](migrations/20261205220000_activity_order_fields.sql) for **order number**, **amount**, and **PV** on `activities` (Uploads → order screenshots). Apply [`migrations/20261206010000_order_screenshots_bucket.sql`](migrations/20261206010000_order_screenshots_bucket.sql) for the private `order-screenshots` bucket. Deploy (and **redeploy after extract-orders changes**) the `extract-orders` edge function (same `XAI_API_KEY` as interpret / `smooth-function`). The app uploads a JPEG to Storage, then POSTs tiny JSON `{ path }` with the signed-in user's JWT. Confirm `XAI_API_KEY` after redeploy.
 
+Apply [`migrations/20261213140000_find_ibo_require_auth.sql`](migrations/20261213140000_find_ibo_require_auth.sql) so `find_ibo` cannot be called while logged out. The original function body is not in this repo; this file only revokes anonymous execute and, when the live signature is `find_ibo(lookup text)`, wraps it with an `auth.uid()` check. Run it in the SQL editor on dev and on production. If the notice says the function was not found, confirm `public.find_ibo` in the dashboard and run the file again.
+
+Apply [`migrations/20261213140100_grok_usage_quota.sql`](migrations/20261213140100_grok_usage_quota.sql) for the shared daily Grok cap, then **redeploy all three** edge functions: `extract-orders`, `interpret`, and `smooth-function`. The SQL does not take effect in the functions until that redeploy. After the redeploy, Grok calls fail closed until this SQL has been applied. A screenshot now counts one quota unit per outbound Grok request, not one unit for the whole fallback chain.
+
 Requires existing `customers`, `activities`, and `find_ibo` setup from your original CustomerCircle schema.
 
 See [`docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md).
