@@ -164,6 +164,15 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .history-head, .history-row { display:grid; grid-template-columns:78px 78px 1fr; gap:6px; width:100%; text-align:left; }
 .history-head { color:var(--dim); font-size:.75rem; font-weight:500; padding:8px 4px; }
 .history-row { background:#fff; border:none; border-bottom:1px solid var(--border); padding:14px 4px; font-size:.9rem; color:inherit; font-family:inherit; cursor:pointer; }
+.profile-reminders { margin:2px 0 18px; min-width:0; clear:both; }
+.profile-reminder-empty { color:var(--dim); padding:4px 0 8px; font-size:.9rem; }
+.profile-reminder-group { color:var(--dim); font-size:.75rem; font-weight:500; padding:8px 0 0; }
+.profile-reminder { border-bottom:1px solid var(--border); padding:12px 0; min-width:0; }
+.profile-reminder-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
+.profile-reminder-action { min-width:0; overflow-wrap:anywhere; }
+.profile-reminder-date { color:var(--dim); font-size:.85rem; flex:0 0 auto; }
+.profile-reminder-source { color:var(--dim); font-size:.78rem; margin-top:3px; overflow-wrap:anywhere; }
+.profile-reminder.done .profile-reminder-action { color:var(--dim); }
 .history-table th, .history-table td { text-align:left; padding:10px 6px; border-bottom:1px solid var(--border); }
 .history-table th { color:var(--dim); font-weight:500; font-size:.75rem; }
 .login-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100dvh; gap:16px; padding:24px; text-align:center; }
@@ -331,7 +340,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.0</span>
+        <span id="app-version">Version beta 2.2.3</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -387,8 +396,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.1 = sharing XSS, find_ibo auth, Grok daily cap.
-const APP_VERSION = 'beta 2.2.1';
+// Bump x on each PR. beta 2.2.3 = reminders on the customer profile.
+const APP_VERSION = 'beta 2.2.3';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -510,6 +519,7 @@ let currentUser = null;
 let customers = [];
 let activities = [];
 let reminders = [];
+let completedReminders = [];
 let currentView = 'home';
 let myIbo = '';
 let sharesReceived = [];
@@ -696,6 +706,16 @@ function reminderProtocolBadge(r) {
   const label = map[r.protocol_step] || 'Protocol';
   return '<span class="protocol-badge">' + esc(label) + '</span>';
 }
+function reminderSourceLabel(r) {
+  if ((r.source || 'manual') !== 'protocol') return 'Typed by hand';
+  const map = {
+    monthly: 'Monthly outreach',
+    quarterly: 'Quarterly outreach',
+    fto_7: 'First order · day 7',
+    fto_30: 'First order · day 30'
+  };
+  return map[r.protocol_step] || 'Outreach protocol';
+}
 async function reconcileProtocolReminders() {
   if (!currentUser) return;
   if (!hasColumn('customers', 'outreach_protocol') || !hasColumn('reminders', 'source')) return;
@@ -793,6 +813,8 @@ async function finalizeReminderComplete(id) {
     }
   }
   await sb.from('reminders').update({ completed: true }).eq('id', id);
+  completedReminders = completedReminders.filter(x => x.id !== id);
+  completedReminders.push({ ...r, completed: true });
   reminders = reminders.filter(x => x.id !== id);
   await reconcileProtocolReminders();
   refreshFollowUpViews();
@@ -882,7 +904,14 @@ async function boot() {
       { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' }
     ];
     reminders = [
-      { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false }
+      { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false, source: 'manual', protocol_step: null },
+      { id: 'r2', customer_id: '2', reminder_date: addDays(3), action: 'Monthly touch base', completed: false, source: 'protocol', protocol_step: 'monthly' },
+      { id: 'r3', customer_id: '4', reminder_date: addDays(1), action: 'Check if products arrived', completed: false, source: 'protocol', protocol_step: 'fto_7' }
+    ];
+    completedReminders = [
+      { id: 'r4', customer_id: '2', reminder_date: addDays(-20), action: 'Ask about the starter kit', completed: true, source: 'manual', protocol_step: null },
+      { id: 'r5', customer_id: '2', reminder_date: addDays(-10), action: 'How are products working?', completed: true, source: 'protocol', protocol_step: 'fto_30' },
+      { id: 'r6', customer_id: '4', reminder_date: addDays(-40), action: 'Quarterly touch base', completed: true, source: 'protocol', protocol_step: 'quarterly' }
     ];
     rememberTableColumns('customers', customers);
     rememberTableColumns('activities', activities);
@@ -915,18 +944,21 @@ async function boot() {
 
 async function loadData() {
   const uid = currentUser.id;
-  const [c, a, r] = await Promise.all([
+  const [c, a, r, done] = await Promise.all([
     sb.from('customers').select('*').order('name'),
     sb.from('activities').select('*').order('date', { ascending: false }),
-    sb.from('reminders').select('*').eq('completed', false).order('reminder_date')
+    sb.from('reminders').select('*').eq('completed', false).order('reminder_date'),
+    sb.from('reminders').select('*').eq('completed', true).order('reminder_date')
   ]);
   if (c.error) { await addMessage('Could not load customers. Run the SQL setup in Supabase first. ' + c.error.message); }
   customers = c.data || [];
   activities = a.data || [];
   reminders = r.data || [];
+  if (done.error) console.warn('Could not load completed reminders:', done.error.message);
+  completedReminders = done.data || [];
   rememberTableColumns('customers', customers);
   rememberTableColumns('activities', activities);
-  rememberTableColumns('reminders', reminders);
+  rememberTableColumns('reminders', reminders.length ? reminders : completedReminders);
   const profile = await sb.from('profiles').select('amway_id').eq('id', uid).maybeSingle();
   myIbo = profile.data?.amway_id || '';
   await reconcileProtocolReminders();
@@ -2937,7 +2969,7 @@ register({
 });
 
 function openRemindersSorted() {
-  return [...reminders].sort((a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || ''));
+  return reminders.filter(r => !r.completed).sort((a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || ''));
 }
 
 function reminderCustomerIds() {
@@ -3766,7 +3798,7 @@ function reviewCustomerDelete(id) {
   const c = customerById(id);
   if (!c) return;
   const actN = activities.filter(a => a.customer_id === id).length;
-  const remN = reminders.filter(r => r.customer_id === id).length;
+  const remN = reminders.filter(r => r.customer_id === id).length + completedReminders.filter(r => r.customer_id === id).length;
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     <div class="heard-label">Delete customer?</div>
     <div>Remove <strong>${esc(c.name)}</strong> from your circle?<br>
@@ -3785,11 +3817,33 @@ async function deleteCustomer(id) {
   if (e3) { alert(e3.message); return; }
   activities = activities.filter(a => a.customer_id !== id);
   reminders = reminders.filter(r => r.customer_id !== id);
+  completedReminders = completedReminders.filter(r => r.customer_id !== id);
   customers = customers.filter(x => x.id !== id);
   closeModal();
   if (currentView === 'customers') renderCustomers();
   if (currentView === 'followup') renderFollowUp();
   await addMessage('Removed ' + esc(c.name) + ' from your circle.', 'bot', true);
+}
+function profileReminderRowHtml(r) {
+  return `<div class="profile-reminder${r.completed ? ' done' : ''}">
+    <div class="profile-reminder-top">
+      <span class="profile-reminder-action">${esc(r.action || 'Check in')}</span>
+      <span class="profile-reminder-date">${formatDate(r.reminder_date)}</span>
+    </div>
+    <div class="profile-reminder-source">${esc(reminderSourceLabel(r))}</div>
+  </div>`;
+}
+function customerRemindersHtml(customerId) {
+  const byDate = (a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || '');
+  const open = reminders.filter(r => r.customer_id === customerId && !r.completed).sort(byDate);
+  const done = completedReminders.filter(r => r.customer_id === customerId).sort(byDate);
+  let body = '<div class="profile-reminder-empty">No reminders yet</div>';
+  if (open.length || done.length) {
+    body = '';
+    if (open.length) body += '<div class="profile-reminder-group">Open</div>' + open.map(profileReminderRowHtml).join('');
+    if (done.length) body += '<div class="profile-reminder-group">Completed</div>' + done.map(profileReminderRowHtml).join('');
+  }
+  return `<section class="profile-reminders" aria-label="Reminders"><div class="followup-section">Reminders</div>${body}</section>`;
 }
 function openCard(id) {
   const c = customerById(id);
@@ -3798,6 +3852,7 @@ function openCard(id) {
   const rows = acts.length ? acts.map(a => `<button type="button" class="history-row" onclick="editActivity('${a.id}')"><span>${formatDate(a.date)}</span><span>${esc(a.type)}</span><span>${esc(purchaseLine(a))}</span></button>`).join('') : '<div style="color:var(--dim);padding:16px 0;">No activity yet</div>';
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     ${customerDetailHeader(c)}
+    ${customerRemindersHtml(id)}
     <div class="history-head"><span>Date</span><span>Activity</span><span>Notes</span></div>
     ${rows}
     <div style="color:var(--dim);font-size:.75rem;margin-top:8px;">Tap a row to edit or delete it.</div>`);
