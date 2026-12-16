@@ -167,12 +167,21 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .profile-reminders { margin:2px 0 18px; min-width:0; clear:both; }
 .profile-reminder-empty { color:var(--dim); padding:4px 0 8px; font-size:.9rem; }
 .profile-reminder-group { color:var(--dim); font-size:.75rem; font-weight:500; padding:8px 0 0; }
-.profile-reminder { border-bottom:1px solid var(--border); padding:12px 0; min-width:0; }
+.profile-reminder { display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--border); padding:12px 0; min-width:0; }
+.profile-reminder-body { flex:1; min-width:0; }
 .profile-reminder-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
 .profile-reminder-action { min-width:0; overflow-wrap:anywhere; }
 .profile-reminder-date { color:var(--dim); font-size:.85rem; flex:0 0 auto; }
 .profile-reminder-source { color:var(--dim); font-size:.78rem; margin-top:3px; overflow-wrap:anywhere; }
 .profile-reminder.done .profile-reminder-action { color:var(--dim); }
+.profile-reminder-done { flex:0 0 auto; margin:0; padding:4px 10px; font-size:.75rem; font-weight:650; line-height:1.2; border-radius:8px; font-family:inherit; cursor:pointer; background:#fff; color:var(--accent); border:1px solid var(--accent); }
+.attention-card.home-reminder { display:flex; align-items:center; gap:10px; padding:10px 12px; min-width:0; }
+.home-reminder-copy { flex:1; min-width:0; }
+.home-reminder-who { min-width:0; overflow-wrap:anywhere; }
+.home-reminder-line { color:#b86e00; font-size:.85rem; margin-top:2px; overflow-wrap:anywhere; }
+.home-reminder-actions { display:flex; flex-direction:column; align-items:stretch; gap:4px; flex:0 0 auto; }
+.home-reminder-done, .home-reminder-log { width:auto; margin:0; padding:4px 8px; font-size:.72rem; font-weight:650; line-height:1.2; border-radius:8px; font-family:inherit; cursor:pointer; background:#fff; color:var(--accent); border:1px solid var(--accent); }
+.home-reminder-log { border-color:var(--border); color:var(--dim); font-weight:600; }
 .history-table th, .history-table td { text-align:left; padding:10px 6px; border-bottom:1px solid var(--border); }
 .history-table th { color:var(--dim); font-weight:500; font-size:.75rem; }
 .login-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100dvh; gap:16px; padding:24px; text-align:center; }
@@ -828,6 +837,13 @@ async function doneReminder(id) {
   const note = r.action && r.action !== 'Check in' ? r.action : '';
   await finishActivity(c, activityTypeForReminder(r), note);
 }
+async function completeReminderFromProfile(id) {
+  const r = reminders.find(x => x.id === id);
+  if (!r || r.completed) return;
+  const customerId = r.customer_id;
+  await finalizeReminderComplete(id);
+  if (customerById(customerId)) openCard(customerId);
+}
 function daysUntilWeekday(target) {
   const diff = target - new Date().getDay();
   return diff <= 0 ? diff + 7 : diff;
@@ -1390,12 +1406,19 @@ function toggleHomeActivity() {
 function followUpReminderCardHtml(r) {
   const c = customerById(r.customer_id);
   const isProto = (r.source || 'manual') === 'protocol';
-  const actions = isProto
-    ? `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button>
-        <button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();startLogContact('${r.customer_id}')">Log contact</button></div>`
-    : `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button></div>`;
-  return `<div class="attention-card" onclick="openCard('${r.customer_id}')"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}<br><span style="color:#b86e00;font-size:.85rem;">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</span>
-    ${actions}</div>`;
+  const log = isProto
+    ? `<button type="button" class="home-reminder-log" onclick="event.stopPropagation();startLogContact('${r.customer_id}')">Log contact</button>`
+    : '';
+  return `<div class="attention-card home-reminder" onclick="openCard('${r.customer_id}')">
+    <div class="home-reminder-copy">
+      <div class="home-reminder-who"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}</div>
+      <div class="home-reminder-line">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</div>
+    </div>
+    <div class="home-reminder-actions">
+      <button type="button" class="home-reminder-done" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button>
+      ${log}
+    </div>
+  </div>`;
 }
 function renderHome() {
   paintHomeGreeting();
@@ -3825,12 +3848,16 @@ async function deleteCustomer(id) {
   await addMessage('Removed ' + esc(c.name) + ' from your circle.', 'bot', true);
 }
 function profileReminderRowHtml(r) {
+  const doneBtn = r.completed ? '' : `<button type="button" class="profile-reminder-done" onclick="completeReminderFromProfile('${r.id}')">Done</button>`;
   return `<div class="profile-reminder${r.completed ? ' done' : ''}">
-    <div class="profile-reminder-top">
-      <span class="profile-reminder-action">${esc(r.action || 'Check in')}</span>
-      <span class="profile-reminder-date">${formatDate(r.reminder_date)}</span>
+    <div class="profile-reminder-body">
+      <div class="profile-reminder-top">
+        <span class="profile-reminder-action">${esc(r.action || 'Check in')}</span>
+        <span class="profile-reminder-date">${formatDate(r.reminder_date)}</span>
+      </div>
+      <div class="profile-reminder-source">${esc(reminderSourceLabel(r))}</div>
     </div>
-    <div class="profile-reminder-source">${esc(reminderSourceLabel(r))}</div>
+    ${doneBtn}
   </div>`;
 }
 function customerRemindersHtml(customerId) {
