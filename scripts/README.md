@@ -20,4 +20,4 @@ node scripts/seed-james-dean-share.mjs
 
 Then open CustomerCircle as McKinley → **More → Shared with me → James Dean**.
 
-Demo James login (optional): `james.dean.demo+customercircle@gmail.com` / `JamesDeanDemo2026!`
+Optional James login uses the `JAMES_DEMO_PASSWORD` environment variable. Do not write that password in this repo.
