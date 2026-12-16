@@ -81,8 +81,13 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 #chat-composer { position:relative; }
 #app-chat-dock { display:none; flex-direction:column; flex-shrink:0; position:relative; z-index:1; }
 body.in #app-chat-dock { display:flex; }
-#chat-sheet-peek { display:flex; gap:10px; padding:10px 16px 16px; border-top:1px solid var(--border); background:rgba(247,247,248,.96); align-items:center; }
-#chat-sheet-peek input { flex:1; border:1px solid var(--border); border-radius:22px; padding:12px 16px; font-size:1rem; outline:none; cursor:pointer; }
+#chat-sheet-peek { display:flex; gap:10px; padding:10px 16px 16px; border-top:1px solid var(--border); background:rgba(247,247,248,.96); align-items:center; min-width:0; }
+#chat-sheet-peek input { flex:1; min-width:0; border:1px solid var(--border); border-radius:22px; padding:12px 16px; font-size:1rem; outline:none; cursor:pointer; }
+.log-confirm-pop { position:relative; margin:0 10px; padding:12px 36px 10px 14px; background:#fff; border:1px solid var(--border); border-bottom:none; border-radius:16px 16px 0 0; box-shadow:0 -8px 18px rgba(0,0,0,.08); font-size:.9rem; line-height:1.4; overflow-wrap:anywhere; min-width:0; }
+.log-confirm-pop[hidden] { display:none !important; }
+.log-confirm-close { position:absolute; top:6px; right:6px; width:32px; height:32px; border:none; background:none; color:var(--dim); font-size:1.25rem; line-height:1; cursor:pointer; }
+body.log-confirm-open #app-chat-dock { z-index:140; }
+body.log-confirm-open #chat-sheet-peek { margin:0 10px 8px; padding-top:4px; border:1px solid var(--border); border-top:none; border-radius:0 0 16px 16px; background:#fff; }
 #chat-sheet-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:30; }
 body.chat-sheet-open #chat-sheet-backdrop { display:block; }
 #chat-sheet-panel { display:none; position:fixed; left:0; right:0; bottom:0; max-height:88vh; z-index:40; background:#fff; border-radius:20px 20px 0 0; border:1px solid var(--border); flex-direction:column; min-height:0; }
@@ -164,6 +169,23 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .history-head, .history-row { display:grid; grid-template-columns:78px 78px 1fr; gap:6px; width:100%; text-align:left; }
 .history-head { color:var(--dim); font-size:.75rem; font-weight:500; padding:8px 4px; }
 .history-row { background:#fff; border:none; border-bottom:1px solid var(--border); padding:14px 4px; font-size:.9rem; color:inherit; font-family:inherit; cursor:pointer; }
+.profile-reminders { margin:2px 0 18px; min-width:0; clear:both; }
+.profile-reminder-empty { color:var(--dim); padding:4px 0 8px; font-size:.9rem; }
+.profile-reminder-group { color:var(--dim); font-size:.75rem; font-weight:500; padding:8px 0 0; }
+.profile-reminder { display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--border); padding:12px 0; min-width:0; }
+.profile-reminder-body { flex:1; min-width:0; }
+.profile-reminder-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; min-width:0; }
+.profile-reminder-action { min-width:0; overflow-wrap:anywhere; }
+.profile-reminder-date { color:var(--dim); font-size:.85rem; flex:0 0 auto; }
+.profile-reminder-source { color:var(--dim); font-size:.78rem; margin-top:3px; overflow-wrap:anywhere; }
+.profile-reminder.done .profile-reminder-action { color:var(--dim); }
+.profile-reminder-done { flex:0 0 auto; margin:0; padding:4px 10px; font-size:.75rem; font-weight:650; line-height:1.2; border-radius:8px; font-family:inherit; cursor:pointer; background:#fff; color:var(--accent); border:1px solid var(--accent); }
+.attention-card.home-reminder { display:flex; align-items:center; gap:10px; padding:10px 12px; min-width:0; }
+.home-reminder-copy { flex:1; min-width:0; }
+.home-reminder-who { min-width:0; overflow-wrap:anywhere; }
+.home-reminder-line { color:#b86e00; font-size:.85rem; margin-top:2px; overflow-wrap:anywhere; }
+.home-reminder-actions { display:flex; flex-direction:column; align-items:stretch; gap:4px; flex:0 0 auto; }
+.home-reminder-done { width:auto; margin:0; padding:4px 8px; font-size:.72rem; font-weight:650; line-height:1.2; border-radius:8px; font-family:inherit; cursor:pointer; background:#fff; color:var(--accent); border:1px solid var(--accent); }
 .history-table th, .history-table td { text-align:left; padding:10px 6px; border-bottom:1px solid var(--border); }
 .history-table th { color:var(--dim); font-weight:500; font-size:.75rem; }
 .login-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100dvh; gap:16px; padding:24px; text-align:center; }
@@ -331,7 +353,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.0</span>
+        <span id="app-version">Version beta 2.2.3</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -366,9 +388,13 @@ body.in #app { display:flex; }
       </div>
       <div id="chat-sheet-mount"></div>
     </div>
+    <div id="log-confirm-pop" class="log-confirm-pop" hidden>
+      <button type="button" class="log-confirm-close" onclick="cancelLogConfirm()" aria-label="Close">×</button>
+      <p id="log-confirm-text"></p>
+    </div>
     <div id="chat-sheet-peek">
-      <input type="text" id="chat-peek-input" placeholder="how can I help you?" readonly onclick="openChatSheet(true)" autocomplete="off">
-      <button type="button" class="btn ghost" style="width:auto;padding:10px 14px;margin:0;border-radius:50%;min-width:46px;" onclick="openChatSheet(true)">➤</button>
+      <input type="text" id="chat-peek-input" placeholder="how can I help you?" readonly onclick="onChatPeekClick()" autocomplete="off">
+      <button type="button" id="chat-peek-send" class="btn ghost" style="width:auto;padding:10px 14px;margin:0;border-radius:50%;min-width:46px;" onclick="onChatPeekSend()" aria-label="Send">➤</button>
     </div>
   </div>
   </div>
@@ -387,8 +413,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.1 = sharing XSS, find_ibo auth, Grok daily cap.
-const APP_VERSION = 'beta 2.2.1';
+// Bump x on each PR. beta 2.2.3 = reminders on the customer profile.
+const APP_VERSION = 'beta 2.2.3';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -510,6 +536,7 @@ let currentUser = null;
 let customers = [];
 let activities = [];
 let reminders = [];
+let completedReminders = [];
 let currentView = 'home';
 let myIbo = '';
 let sharesReceived = [];
@@ -696,6 +723,16 @@ function reminderProtocolBadge(r) {
   const label = map[r.protocol_step] || 'Protocol';
   return '<span class="protocol-badge">' + esc(label) + '</span>';
 }
+function reminderSourceLabel(r) {
+  if ((r.source || 'manual') !== 'protocol') return 'Typed by hand';
+  const map = {
+    monthly: 'Monthly outreach',
+    quarterly: 'Quarterly outreach',
+    fto_7: 'First order · day 7',
+    fto_30: 'First order · day 30'
+  };
+  return map[r.protocol_step] || 'Outreach protocol';
+}
 async function reconcileProtocolReminders() {
   if (!currentUser) return;
   if (!hasColumn('customers', 'outreach_protocol') || !hasColumn('reminders', 'source')) return;
@@ -753,22 +790,77 @@ async function reconcileProtocolReminders() {
   if (currentView === 'followup') renderFollowUp();
   if (currentView === 'home') renderHome();
 }
-function startLogContact(customerId) {
-  const c = customerById(customerId);
-  if (!c) return;
-  pendingReminderDoneId = null;
-  openChatSheet(true);
-  const input = document.getElementById('chat-input');
-  input.value = 'Called ' + c.name + ' ';
-  input.focus();
+let logConfirm = null;
+let logConfirmBusy = false;
+let openProfileId = null;
+function openLogConfirm(customer, reminder) {
+  if (!customer || !reminder || reminder.completed) return;
+  logConfirm = {
+    customerId: customer.id,
+    reminderId: reminder.id,
+    defaultNote: reminder.action || 'Check in'
+  };
+  closeChatSheet();
+  const text = document.getElementById('log-confirm-text');
+  if (text) text.innerHTML = 'Logging a follow-up for <strong>' + esc(customer.name) + '</strong>. Add notes in the chat bar if you want, then tap the send arrow to confirm. Enter does the same.';
+  const pop = document.getElementById('log-confirm-pop');
+  if (pop) pop.hidden = false;
+  document.body.classList.add('log-confirm-open');
+  const peek = document.getElementById('chat-peek-input');
+  if (peek) {
+    peek.readOnly = false;
+    peek.value = '';
+    peek.placeholder = 'Add a note (optional)';
+    peek.focus();
+  }
 }
-function activityTypeForReminder(r) {
-  const a = String(r.action || '').toLowerCase();
-  if (/\bcall/.test(a)) return 'Call';
-  if (/\btext/.test(a)) return 'Text';
-  if (/\bemail/.test(a)) return 'Email';
-  if (/\bmeet/.test(a)) return 'Meeting';
-  return 'Follow-up';
+function resetChatPeek() {
+  const peek = document.getElementById('chat-peek-input');
+  if (!peek) return;
+  peek.readOnly = true;
+  peek.value = '';
+  peek.placeholder = 'how can I help you?';
+}
+function closeLogConfirmUi() {
+  logConfirm = null;
+  const pop = document.getElementById('log-confirm-pop');
+  if (pop) pop.hidden = true;
+  document.body.classList.remove('log-confirm-open');
+  resetChatPeek();
+}
+function cancelLogConfirm() {
+  pendingReminderDoneId = null;
+  closeLogConfirmUi();
+}
+function onChatPeekClick() {
+  if (document.body.classList.contains('log-confirm-open')) return;
+  openChatSheet(true);
+}
+function onChatPeekSend() {
+  if (document.body.classList.contains('log-confirm-open')) { submitLogConfirm(); return; }
+  openChatSheet(true);
+}
+async function submitLogConfirm() {
+  if (!logConfirm || logConfirmBusy) return;
+  logConfirmBusy = true;
+  const job = logConfirm;
+  const typed = (document.getElementById('chat-peek-input').value || '').trim();
+  const notes = typed || job.defaultNote || '';
+  const person = customerById(job.customerId);
+  closeLogConfirmUi();
+  try {
+    if (!person) return;
+    const row = { user_id: currentUser.id, customer_id: person.id, date: today(), type: 'Follow-up', notes };
+    const { data, error } = await insertRow('activities', row);
+    if (error) { await addMessage('Could not log activity: ' + error.message); return; }
+    activities.unshift(data);
+    await finalizeReminderComplete(job.reminderId);
+    await applyActivityCustomerUpdates(person, 'Follow-up', data.date);
+    await addMessage('Logged ' + whoLink(person.id, 'Follow-up') + ' for ' + whoLink(person.id, person.name) + (notes ? ': ' + esc(notes) : '') + '.', 'bot', true);
+    if (openProfileId === person.id) openCard(person.id);
+  } finally {
+    logConfirmBusy = false;
+  }
 }
 async function maybeCompletePendingReminder(customerId) {
   const id = pendingReminderDoneId;
@@ -793,18 +885,17 @@ async function finalizeReminderComplete(id) {
     }
   }
   await sb.from('reminders').update({ completed: true }).eq('id', id);
+  completedReminders = completedReminders.filter(x => x.id !== id);
+  completedReminders.push({ ...r, completed: true });
   reminders = reminders.filter(x => x.id !== id);
   await reconcileProtocolReminders();
   refreshFollowUpViews();
 }
-async function doneReminder(id) {
+function doneReminder(id) {
   const r = reminders.find(x => x.id === id);
   const c = customerById(r && r.customer_id);
-  if (!r || !c) return;
-  pendingReminderDoneId = id;
-  openChatSheet(true);
-  const note = r.action && r.action !== 'Check in' ? r.action : '';
-  await finishActivity(c, activityTypeForReminder(r), note);
+  if (!r || !c || r.completed) return;
+  openLogConfirm(c, r);
 }
 function daysUntilWeekday(target) {
   const diff = target - new Date().getDay();
@@ -882,7 +973,14 @@ async function boot() {
       { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' }
     ];
     reminders = [
-      { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false }
+      { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false, source: 'manual', protocol_step: null },
+      { id: 'r2', customer_id: '2', reminder_date: addDays(3), action: 'Monthly touch base', completed: false, source: 'protocol', protocol_step: 'monthly' },
+      { id: 'r3', customer_id: '4', reminder_date: addDays(1), action: 'Check if products arrived', completed: false, source: 'protocol', protocol_step: 'fto_7' }
+    ];
+    completedReminders = [
+      { id: 'r4', customer_id: '2', reminder_date: addDays(-20), action: 'Ask about the starter kit', completed: true, source: 'manual', protocol_step: null },
+      { id: 'r5', customer_id: '2', reminder_date: addDays(-10), action: 'How are products working?', completed: true, source: 'protocol', protocol_step: 'fto_30' },
+      { id: 'r6', customer_id: '4', reminder_date: addDays(-40), action: 'Quarterly touch base', completed: true, source: 'protocol', protocol_step: 'quarterly' }
     ];
     rememberTableColumns('customers', customers);
     rememberTableColumns('activities', activities);
@@ -915,18 +1013,21 @@ async function boot() {
 
 async function loadData() {
   const uid = currentUser.id;
-  const [c, a, r] = await Promise.all([
+  const [c, a, r, done] = await Promise.all([
     sb.from('customers').select('*').order('name'),
     sb.from('activities').select('*').order('date', { ascending: false }),
-    sb.from('reminders').select('*').eq('completed', false).order('reminder_date')
+    sb.from('reminders').select('*').eq('completed', false).order('reminder_date'),
+    sb.from('reminders').select('*').eq('completed', true).order('reminder_date')
   ]);
   if (c.error) { await addMessage('Could not load customers. Run the SQL setup in Supabase first. ' + c.error.message); }
   customers = c.data || [];
   activities = a.data || [];
   reminders = r.data || [];
+  if (done.error) console.warn('Could not load completed reminders:', done.error.message);
+  completedReminders = done.data || [];
   rememberTableColumns('customers', customers);
   rememberTableColumns('activities', activities);
-  rememberTableColumns('reminders', reminders);
+  rememberTableColumns('reminders', reminders.length ? reminders : completedReminders);
   const profile = await sb.from('profiles').select('amway_id').eq('id', uid).maybeSingle();
   myIbo = profile.data?.amway_id || '';
   await reconcileProtocolReminders();
@@ -1357,13 +1458,15 @@ function toggleHomeActivity() {
 }
 function followUpReminderCardHtml(r) {
   const c = customerById(r.customer_id);
-  const isProto = (r.source || 'manual') === 'protocol';
-  const actions = isProto
-    ? `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button>
-        <button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();startLogContact('${r.customer_id}')">Log contact</button></div>`
-    : `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button></div>`;
-  return `<div class="attention-card" onclick="openCard('${r.customer_id}')"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}<br><span style="color:#b86e00;font-size:.85rem;">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</span>
-    ${actions}</div>`;
+  return `<div class="attention-card home-reminder" onclick="openCard('${r.customer_id}')">
+    <div class="home-reminder-copy">
+      <div class="home-reminder-who"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}</div>
+      <div class="home-reminder-line">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</div>
+    </div>
+    <div class="home-reminder-actions">
+      <button type="button" class="home-reminder-done" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button>
+    </div>
+  </div>`;
 }
 function renderHome() {
   paintHomeGreeting();
@@ -1422,6 +1525,7 @@ async function showView(view) {
 function isWide() { return window.matchMedia('(min-width: 900px)').matches; }
 function closeModal() {
   sharedSession = null;
+  openProfileId = null;
   document.getElementById('modal').classList.remove('show');
   if (isWide()) document.getElementById('customer-pane-body').innerHTML = '<div class="pane-empty">Open a customer and they stay here.</div>';
 }
@@ -2937,7 +3041,7 @@ register({
 });
 
 function openRemindersSorted() {
-  return [...reminders].sort((a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || ''));
+  return reminders.filter(r => !r.completed).sort((a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || ''));
 }
 
 function reminderCustomerIds() {
@@ -2999,11 +3103,7 @@ function renderFollowUp() {
   if (open.length) {
     html += '<div class="followup-section">Reminders</div>' + open.map(r => {
       const c = customerById(r.customer_id);
-      const isProto = (r.source || 'manual') === 'protocol';
-      const actions = isProto
-        ? `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button>
-          <button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();startLogContact('${r.customer_id}')">Log contact</button></div>`
-        : `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button></div>`;
+      const actions = `<div class="followup-actions"><button class="btn ghost" style="width:auto;padding:8px 12px;margin:0;" onclick="event.stopPropagation();doneReminder('${r.id}')">Done</button></div>`;
       return `<div class="attention-card" onclick="openCard('${r.customer_id}')"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}<br><span style="color:#b86e00;font-size:.85rem;">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</span>
       ${actions}</div>`;
     }).join('');
@@ -3766,7 +3866,7 @@ function reviewCustomerDelete(id) {
   const c = customerById(id);
   if (!c) return;
   const actN = activities.filter(a => a.customer_id === id).length;
-  const remN = reminders.filter(r => r.customer_id === id).length;
+  const remN = reminders.filter(r => r.customer_id === id).length + completedReminders.filter(r => r.customer_id === id).length;
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     <div class="heard-label">Delete customer?</div>
     <div>Remove <strong>${esc(c.name)}</strong> from your circle?<br>
@@ -3785,19 +3885,47 @@ async function deleteCustomer(id) {
   if (e3) { alert(e3.message); return; }
   activities = activities.filter(a => a.customer_id !== id);
   reminders = reminders.filter(r => r.customer_id !== id);
+  completedReminders = completedReminders.filter(r => r.customer_id !== id);
   customers = customers.filter(x => x.id !== id);
   closeModal();
   if (currentView === 'customers') renderCustomers();
   if (currentView === 'followup') renderFollowUp();
   await addMessage('Removed ' + esc(c.name) + ' from your circle.', 'bot', true);
 }
+function profileReminderRowHtml(r) {
+  const doneBtn = r.completed ? '' : `<button type="button" class="profile-reminder-done" onclick="doneReminder('${r.id}')">Done</button>`;
+  return `<div class="profile-reminder${r.completed ? ' done' : ''}">
+    <div class="profile-reminder-body">
+      <div class="profile-reminder-top">
+        <span class="profile-reminder-action">${esc(r.action || 'Check in')}</span>
+        <span class="profile-reminder-date">${formatDate(r.reminder_date)}</span>
+      </div>
+      <div class="profile-reminder-source">${esc(reminderSourceLabel(r))}</div>
+    </div>
+    ${doneBtn}
+  </div>`;
+}
+function customerRemindersHtml(customerId) {
+  const byDate = (a, b) => (a.reminder_date || '').localeCompare(b.reminder_date || '');
+  const open = reminders.filter(r => r.customer_id === customerId && !r.completed).sort(byDate);
+  const done = completedReminders.filter(r => r.customer_id === customerId).sort(byDate);
+  let body = '<div class="profile-reminder-empty">No reminders yet</div>';
+  if (open.length || done.length) {
+    body = '';
+    if (open.length) body += '<div class="profile-reminder-group">Open</div>' + open.map(profileReminderRowHtml).join('');
+    if (done.length) body += '<div class="profile-reminder-group">Completed</div>' + done.map(profileReminderRowHtml).join('');
+  }
+  return `<section class="profile-reminders" aria-label="Reminders"><div class="followup-section">Reminders</div>${body}</section>`;
+}
 function openCard(id) {
   const c = customerById(id);
   if (!c) return;
+  openProfileId = id;
   const acts = activities.filter(a => a.customer_id === id).slice(0, 20);
   const rows = acts.length ? acts.map(a => `<button type="button" class="history-row" onclick="editActivity('${a.id}')"><span>${formatDate(a.date)}</span><span>${esc(a.type)}</span><span>${esc(purchaseLine(a))}</span></button>`).join('') : '<div style="color:var(--dim);padding:16px 0;">No activity yet</div>';
   openModal(`<button class="modal-close" onclick="closeModal()">×</button>
     ${customerDetailHeader(c)}
+    ${customerRemindersHtml(id)}
     <div class="history-head"><span>Date</span><span>Activity</span><span>Notes</span></div>
     ${rows}
     <div style="color:var(--dim);font-size:.75rem;margin-top:8px;">Tap a row to edit or delete it.</div>`);
@@ -4119,6 +4247,11 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(paintHomeGreeting, 60 * 1000);
 
+document.getElementById('chat-peek-input').addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || !document.body.classList.contains('log-confirm-open')) return;
+  e.preventDefault();
+  submitLogConfirm();
+});
 renderProductTile();
 boot();
 </script>
