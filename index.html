@@ -166,7 +166,10 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .history-row { background:#fff; border:none; border-bottom:1px solid var(--border); padding:14px 4px; font-size:.9rem; color:inherit; font-family:inherit; cursor:pointer; }
 .history-table th, .history-table td { text-align:left; padding:10px 6px; border-bottom:1px solid var(--border); }
 .history-table th { color:var(--dim); font-weight:500; font-size:.75rem; }
-.login-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100dvh; gap:16px; padding:24px; text-align:center; }
+.login-screen { display:flex; flex-direction:column; align-items:center; justify-content:center; justify-content:safe center; height:100dvh; gap:16px; padding:24px; text-align:center; overflow-y:auto; }
+.login-email { width:100%; max-width:280px; text-align:left; }
+.login-email .login-or { text-align:center; color:var(--dim); font-size:.8rem; margin:0; }
+.login-email .btn:disabled { opacity:.6; cursor:default; }
 .field { width:100%; border:1px solid var(--border); border-radius:12px; padding:12px 14px; font-size:1rem; margin-top:8px; }
 label { display:block; font-size:.8rem; color:var(--dim); margin-top:12px; }
 .tips-workflow { position:fixed; inset:0; z-index:400; background:var(--bg); color:var(--text); display:flex; flex-direction:column; }
@@ -275,9 +278,17 @@ body.in #app { display:flex; }
   <div id="login-dev-banner" class="login-dev-banner" style="display:none;" aria-hidden="true">DEV</div>
   <svg width="48" height="48" viewBox="0 0 100 100"><circle cx="50" cy="50" r="38" fill="none" stroke="#38539A" stroke-width="6"/><circle cx="42" cy="50" r="14" fill="#38539A" opacity="0.55"/><circle cx="58" cy="50" r="14" fill="#38539A" opacity="0.75"/></svg>
   <h2>CustomerCircle<span id="login-dev-pill" class="env-dev-pill" style="display:none;">DEV</span></h2>
-  <p style="color:var(--dim);max-width:280px;">Sign in with Google to open your customer circle.</p>
-  <button class="btn" style="max-width:280px;" onclick="signIn()">Sign in with Google</button>
-  <p id="login-error" style="color:#b42318;font-size:.85rem;"></p>
+  <p id="login-blurb" style="color:var(--dim);max-width:280px;">Sign in with Google to open your customer circle.</p>
+  <button class="btn" style="max-width:280px;" type="button" onclick="signIn()">Sign in with Google</button>
+  <form id="login-email-form" class="login-email" style="display:none;" method="post" action="#" autocomplete="on" onsubmit="signInWithPassword(event); return false;">
+    <p class="login-or">or</p>
+    <label for="login-email">Email</label>
+    <input id="login-email" name="email" class="field" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <label for="login-password">Password</label>
+    <input id="login-password" name="password" class="field" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Sign in with email</button>
+  </form>
+  <p id="login-error" role="alert" style="color:#b42318;font-size:.85rem;max-width:280px;"></p>
   <p id="login-env-note" class="env-dev-note" style="display:none;"></p>
 </div>
 
@@ -331,7 +342,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.0</span>
+        <span id="app-version">Version beta 2.2.2</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -387,13 +398,18 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.1 = sharing XSS, find_ibo auth, Grok daily cap.
-const APP_VERSION = 'beta 2.2.1';
+// Bump x on each PR. beta 2.2.2 = dev-only email and password sign-in.
+const APP_VERSION = 'beta 2.2.2';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
   if (ver) ver.textContent = 'Version ' + APP_VERSION + (IS_DEV ? ' · Dev' : '');
+  const emailForm = document.getElementById('login-email-form');
+  if (emailForm && !IS_DEV) emailForm.remove();
   if (!IS_DEV) return;
+  if (emailForm) emailForm.style.display = '';
+  const blurb = document.getElementById('login-blurb');
+  if (blurb) blurb.textContent = 'Sign in with Google, or with email and password.';
   document.body.classList.add('env-dev');
   document.title = 'CustomerCircle (Dev)';
   const appTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
@@ -425,7 +441,7 @@ applyEnvironmentChrome();
 function previewClient() {
   const bags = () => ({ customers, activities, reminders });
   return {
-    auth: { getSession: async () => ({ data: { session: null } }), signInWithOAuth: async () => ({ error: null }), signOut: async () => ({}) },
+    auth: { getSession: async () => ({ data: { session: null } }), signInWithOAuth: async () => ({ error: null }), signInWithPassword: async () => ({ data: { session: null, user: null }, error: { message: 'Email sign-in is not available in preview.', code: 'preview' } }), signOut: async () => ({}) },
     rpc: async (fn, params) => {
       if (fn === 'find_ibo') return { data: 'preview-user', error: null };
       if (fn === 'list_shares_received') {
@@ -852,13 +868,54 @@ function paintHomeGreeting() {
   if (greet) greet.textContent = homeGreetingText();
 }
 
+function setLoginError(message) {
+  const el = document.getElementById('login-error');
+  if (el) el.textContent = message || '';
+}
+function passwordSignInMessage(error) {
+  const code = String((error && (error.code || error.error_code)) || '');
+  const message = String((error && error.message) || '');
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
+    return 'Email or password is incorrect.';
+  }
+  return message || 'Could not sign in.';
+}
 async function signIn() {
-  document.getElementById('login-error').textContent = '';
+  setLoginError('');
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: location.origin + location.pathname }
   });
-  if (error) document.getElementById('login-error').textContent = error.message;
+  if (error) setLoginError(error.message);
+}
+async function signInWithPassword(event) {
+  if (event) event.preventDefault();
+  if (!IS_DEV) return;
+  setLoginError('');
+  const emailEl = document.getElementById('login-email');
+  const passwordEl = document.getElementById('login-password');
+  const email = (emailEl && emailEl.value ? emailEl.value : '').trim();
+  const password = passwordEl && passwordEl.value ? passwordEl.value : '';
+  if (!email || !password) {
+    setLoginError('Enter your email and password.');
+    return;
+  }
+  const button = event && event.target && event.target.querySelector
+    ? event.target.querySelector('button[type="submit"]')
+    : null;
+  if (button) button.disabled = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: email, password: password });
+    if (error) {
+      setLoginError(passwordSignInMessage(error));
+      if (button) button.disabled = false;
+      return;
+    }
+    location.reload();
+  } catch (err) {
+    setLoginError('Could not sign in. Check your connection and try again.');
+    if (button) button.disabled = false;
+  }
 }
 async function signOut() { await sb.auth.signOut(); location.reload(); }
 
