@@ -111,6 +111,25 @@ body.chat-sheet-open #customer-pane { position:relative; z-index:50; }
 .order-match.dup { background:#fde8e8; color:#b42318; }
 .upload-row-actions { display:flex; gap:8px; margin-top:12px; }
 .upload-row-actions .btn { margin-top:0; }
+.csv-confirm { position:fixed; inset:0; z-index:450; background:var(--bg); color:var(--text); display:flex; flex-direction:column; overflow:hidden; }
+.csv-confirm-head { flex-shrink:0; padding:16px 16px 8px; }
+.csv-confirm-head h2 { font-size:1.2rem; font-weight:650; line-height:1.25; }
+.csv-confirm-head p { color:var(--dim); font-size:.9rem; line-height:1.45; margin-top:6px; }
+.csv-confirm-body { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:8px 16px 16px; }
+.csv-confirm-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:10px; box-shadow:var(--shadow); min-width:0; overflow-wrap:anywhere; }
+.csv-confirm-card strong { display:block; font-size:1rem; font-weight:650; }
+.csv-confirm-meta { color:var(--dim); font-size:.85rem; line-height:1.4; margin-top:4px; }
+.csv-confirm-status { display:inline-block; font-size:.72rem; font-weight:700; padding:3px 8px; border-radius:10px; margin-top:8px; }
+.csv-confirm-status.new { background:#e7f6ec; color:#1b7f3a; }
+.csv-confirm-status.existing { background:#fef3cd; color:#7a5c00; }
+.csv-confirm-choice { display:flex; gap:8px; margin-top:10px; }
+.csv-confirm-choice .btn { margin-top:0; width:auto; flex:1; padding:10px 12px; font-size:.9rem; }
+.csv-confirm-choice .btn[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 0 0 3px #d5dced; }
+.csv-confirm-drop { margin-top:10px; }
+.csv-confirm-drop .btn { margin-top:0; padding:10px 12px; font-size:.9rem; }
+.csv-confirm-actions { flex-shrink:0; display:flex; gap:10px; padding:12px 16px max(16px, env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:rgba(247,247,248,.96); }
+.csv-confirm-actions .btn { margin-top:0; width:auto; flex:1; }
+.csv-confirm-empty { color:var(--dim); font-size:.9rem; padding:24px 8px; text-align:center; }
 .nav-btn.active { background:#fff; color:var(--accent); box-shadow:0 1px 4px rgba(0,0,0,.12); font-weight:600; }
 .chat-container { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:12px; min-height:0; }
 #app-version { text-align:center; font-size:.68rem; color:#8e8e93; opacity:.55; padding:0 12px 4px; flex-shrink:0; }
@@ -359,7 +378,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.4</span>
+        <span id="app-version">Version beta 2.2.5</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -415,8 +434,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.4 = shared people in separate People-list sections.
-const APP_VERSION = 'beta 2.2.4';
+// Bump x on each PR. beta 2.2.5 = CSV customer upload confirmation.
+const APP_VERSION = 'beta 2.2.5';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -589,6 +608,7 @@ let sharedCircles = [];
 let expandedShareOwners = new Set();
 let previewShares = [];
 let orderImport = null;
+let csvImport = null;
 let uploadNotice = '';
 let pending = null;
 let helperOpen = false;
@@ -4256,29 +4276,171 @@ async function handleImport(event) {
   else await importCsv(text);
   event.target.value = '';
 }
-async function importCsv(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) { await addMessage('Import file is empty.'); rememberTipsImport('Import file is empty.'); return; }
+function findOwnCustomerByName(name) {
+  const n = String(name || '').toLowerCase().trim();
+  if (!n) return null;
+  return customers.find(c => String(c.name || '').toLowerCase().trim() === n) || null;
+}
+function parseCsvCustomers(text) {
+  const lines = String(text || '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { empty: true, rows: [], phoneCol: false, emailCol: false, metCol: false, preferCol: false };
   const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
   const idx = name => headers.findIndex(h => h.includes(name));
-  let added = 0;
+  const nameIdx = idx('name');
+  const phoneIdx = idx('phone');
+  const emailIdx = idx('email');
+  const metIdx = idx('met');
+  const preferIdx = idx('prefer');
+  const rows = [];
   for (let i = 1; i < lines.length; i++) {
     const cells = (lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || []).map(c => c.replace(/^"|"$/g, '').trim());
-    const name = cells[idx('name')] || cells[0];
-    if (!name || findByName(name)) continue;
+    const name = ((nameIdx >= 0 ? cells[nameIdx] : '') || cells[0] || '');
+    if (!name) continue;
+    const existing = findOwnCustomerByName(name);
+    rows.push({
+      i: rows.length,
+      name,
+      phone: phoneIdx >= 0 ? (cells[phoneIdx] || '') : '',
+      email: emailIdx >= 0 ? (cells[emailIdx] || '') : '',
+      how_met: metIdx >= 0 ? (cells[metIdx] || '') : '',
+      preferred: preferIdx >= 0 ? (cells[preferIdx] || '') : '',
+      existingId: existing ? existing.id : null,
+      existing: !!existing,
+      action: existing ? 'skip' : 'add'
+    });
+  }
+  return {
+    empty: false,
+    rows,
+    phoneCol: phoneIdx >= 0,
+    emailCol: emailIdx >= 0,
+    metCol: metIdx >= 0,
+    preferCol: preferIdx >= 0
+  };
+}
+function closeCsvConfirm() {
+  csvImport = null;
+  const root = document.getElementById('csv-confirm');
+  if (root) root.remove();
+}
+function csvConfirmVisibleRows() {
+  return ((csvImport && csvImport.rows) || []).filter(row => row.action !== 'drop');
+}
+function paintCsvConfirm() {
+  if (!csvImport) { closeCsvConfirm(); return; }
+  let root = document.getElementById('csv-confirm');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'csv-confirm';
+    root.className = 'csv-confirm';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-labelledby', 'csv-confirm-title');
+    document.body.appendChild(root);
+  }
+  const rows = csvConfirmVisibleRows();
+  const cards = rows.length ? rows.map(row => {
+    const phone = row.phone ? esc(row.phone) : 'No phone';
+    const email = row.email ? esc(row.email) : 'No email';
+    const status = row.existing
+      ? '<span class="csv-confirm-status existing">Already in your list</span>'
+      : '<span class="csv-confirm-status new">New</span>';
+    const controls = row.existing
+      ? `<div class="csv-confirm-choice" role="group" aria-label="Skip or update ${escAttr(row.name)}">
+          <button type="button" class="btn ghost" data-csv-action="skip" data-csv-row="${row.i}" aria-pressed="${row.action === 'skip' ? 'true' : 'false'}">Skip</button>
+          <button type="button" class="btn ghost" data-csv-action="update" data-csv-row="${row.i}" aria-pressed="${row.action === 'update' ? 'true' : 'false'}">Update</button>
+        </div>`
+      : `<div class="csv-confirm-drop"><button type="button" class="btn ghost" data-csv-action="drop" data-csv-row="${row.i}">Drop</button></div>`;
+    return `<article class="csv-confirm-card">
+      <strong>${esc(row.name)}</strong>
+      <div class="csv-confirm-meta">${phone}</div>
+      <div class="csv-confirm-meta">${email}</div>
+      ${status}
+      ${controls}
+    </article>`;
+  }).join('') : '<div class="csv-confirm-empty">No customers left to save.</div>';
+  root.innerHTML = `<div class="csv-confirm-head">
+      <h2 id="csv-confirm-title">Confirm customers</h2>
+      <p>Nothing is saved until you confirm. Drop anyone you do not want to add. For someone already in your list, choose skip or update.</p>
+    </div>
+    <div class="csv-confirm-body">${cards}</div>
+    <div class="csv-confirm-actions">
+      <button type="button" class="btn" id="csv-confirm-save">Confirm</button>
+      <button type="button" class="btn ghost" id="csv-confirm-cancel">Cancel</button>
+    </div>`;
+  root.querySelectorAll('[data-csv-action]').forEach(btn => {
+    btn.onclick = () => setCsvImportAction(Number(btn.getAttribute('data-csv-row')), btn.getAttribute('data-csv-action'));
+  });
+  root.querySelector('#csv-confirm-save').onclick = () => confirmCsvImport();
+  root.querySelector('#csv-confirm-cancel').onclick = () => cancelCsvImport();
+  if (!root.hasAttribute('tabindex')) root.tabIndex = -1;
+  root.focus({ preventScroll: true });
+}
+function setCsvImportAction(index, action) {
+  if (!csvImport) return;
+  const row = csvImport.rows.find(r => r.i === index);
+  if (!row) return;
+  if (row.existing && (action === 'skip' || action === 'update')) row.action = action;
+  if (!row.existing && action === 'drop') row.action = 'drop';
+  paintCsvConfirm();
+}
+async function cancelCsvImport() {
+  if (!csvImport && !document.getElementById('csv-confirm')) return;
+  closeCsvConfirm();
+  const note = 'Import canceled. Nothing was saved.';
+  await addMessage(note);
+  rememberTipsImport(note);
+}
+async function confirmCsvImport() {
+  if (!csvImport) return;
+  const pending = csvImport;
+  closeCsvConfirm();
+  let added = 0;
+  let updated = 0;
+  for (const row of pending.rows) {
+    if (row.action === 'drop' || row.action === 'skip') continue;
+    if (row.existing && row.action === 'update' && row.existingId) {
+      const patch = {};
+      if (pending.phoneCol) patch.phone = row.phone;
+      if (pending.emailCol) patch.email = row.email;
+      if (pending.metCol) patch.how_met = row.how_met;
+      if (pending.preferCol && row.preferred) patch.preferred = row.preferred;
+      if (!Object.keys(patch).length) continue;
+      const { error } = await updateRow('customers', row.existingId, patch);
+      if (!error) {
+        const person = customerById(row.existingId);
+        if (person) Object.assign(person, patch);
+        updated++;
+      }
+      continue;
+    }
+    if (row.existing) continue;
     const { data, error } = await insertRow('customers', newCustomerDefaults({
-      user_id: currentUser.id, name,
-      phone: cells[idx('phone')] || '',
-      email: cells[idx('email')] || '',
-      how_met: cells[idx('met')] || '',
-      preferred: cells[idx('prefer')] || 'Text'
+      user_id: currentUser.id, name: row.name,
+      phone: row.phone,
+      email: row.email,
+      how_met: row.how_met,
+      preferred: row.preferred || 'Text'
     }));
     if (!error && data) { customers.push(data); added++; }
   }
-  const importedNote = `Imported ${added} customer${added === 1 ? '' : 's'}.`;
+  const bits = [];
+  if (added) bits.push(`Imported ${added} customer${added === 1 ? '' : 's'}.`);
+  if (updated) bits.push(`Updated ${updated} customer${updated === 1 ? '' : 's'}.`);
+  const importedNote = bits.length ? bits.join(' ') : 'No customers were saved.';
   await addMessage(importedNote);
   rememberTipsImport(importedNote);
   if (currentView === 'customers') renderCustomers();
+}
+async function importCsv(text) {
+  const parsed = parseCsvCustomers(text);
+  if (parsed.empty || !parsed.rows.length) {
+    await addMessage('Import file is empty.');
+    rememberTipsImport('Import file is empty.');
+    return;
+  }
+  csvImport = parsed;
+  paintCsvConfirm();
 }
 async function importVcf(text) {
   let added = 0;
@@ -4338,7 +4500,9 @@ function tipsWorkflow() {
   if (!document.body.dataset.tipsKeys) {
     document.body.dataset.tipsKeys = '1';
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && document.getElementById('tips-workflow')) closeTipsWorkflow();
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('csv-confirm')) { cancelCsvImport(); return; }
+      if (document.getElementById('tips-workflow')) closeTipsWorkflow();
     });
   }
   paintTipsWorkflow();
@@ -4445,6 +4609,11 @@ function paintTipsWorkflow() {
   root.focus({ preventScroll: true });
 }
 
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !document.getElementById('csv-confirm')) return;
+  e.stopImmediatePropagation();
+  cancelCsvImport();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') paintHomeGreeting();
 });
