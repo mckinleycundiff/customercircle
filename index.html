@@ -4380,7 +4380,8 @@ function parseCsvCustomers(text) {
     phoneCol: phoneIdx >= 0,
     emailCol: emailIdx >= 0,
     metCol: metIdx >= 0,
-    preferCol: preferIdx >= 0
+    preferCol: preferIdx >= 0,
+    amwayFormat: amwayName
   };
 }
 function closeCsvConfirm() {
@@ -4470,6 +4471,7 @@ async function confirmCsvImport() {
       if (pending.emailCol) patch.email = row.email;
       if (pending.metCol) patch.how_met = row.how_met;
       if (pending.preferCol && row.preferred) patch.preferred = row.preferred;
+      if (pending.amwayFormat) patch.customer_type = 'customer';
       if (!Object.keys(patch).length) continue;
       const { error } = await updateRow('customers', row.existingId, patch);
       if (!error) {
@@ -4485,7 +4487,8 @@ async function confirmCsvImport() {
       phone: row.phone,
       email: row.email,
       how_met: row.how_met,
-      preferred: row.preferred || 'Text'
+      preferred: row.preferred || 'Text',
+      customer_type: pending.amwayFormat ? 'customer' : 'prospect'
     }));
     if (!error && data) { customers.push(data); added++; }
   }
