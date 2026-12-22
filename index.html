@@ -152,8 +152,20 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .helper-row:hover, .helper-row:active { background:#f3f4f8; }
 .btn { border-radius:12px; padding:14px; width:100%; font-size:1rem; font-weight:550; margin-top:10px; }
 .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
-.list-view { flex:1; overflow-y:auto; padding:16px; }
-.customer-card, .attention-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:10px; cursor:pointer; box-shadow:var(--shadow); }
+.list-view { flex:1; overflow-y:auto; overflow-x:hidden; padding:16px; }
+.customer-card, .attention-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:10px; cursor:pointer; box-shadow:var(--shadow); min-width:0; overflow-wrap:anywhere; }
+.people-toolbar { display:flex; justify-content:flex-end; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+.people-section-label { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; margin:4px 0 10px; }
+.people-share { margin-top:14px; }
+.people-share-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px 16px; box-shadow:var(--shadow); cursor:pointer; text-align:left; color:inherit; font:inherit; min-width:0; }
+.people-share-toggle strong { display:block; font-weight:650; overflow-wrap:anywhere; }
+.people-share-meta { display:block; color:var(--dim); font-size:.8rem; margin-top:3px; }
+.people-share-caret { color:#38539A; font-size:1.05rem; flex-shrink:0; }
+.people-share-body { margin-top:10px; }
+.people-share-body[hidden] { display:none; }
+.share-perm { display:flex; flex-direction:column; gap:8px; margin:10px 0 4px; }
+.share-perm label { display:flex; align-items:flex-start; gap:8px; margin:0; color:var(--text); font-size:.9rem; }
+.share-perm input { margin-top:3px; }
 .badge { display:inline-block; font-size:.7rem; padding:3px 9px; border-radius:12px; margin-left:6px; background:#38539A15; color:var(--accent); }
 .empty { text-align:center; color:var(--dim); padding:60px 20px; }
 .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; z-index:100; }
@@ -342,7 +354,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.2</span>
+        <span id="app-version">Version beta 2.2.4</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -398,8 +410,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.2 = dev-only email and password sign-in.
-const APP_VERSION = 'beta 2.2.2';
+// Bump x on each PR. beta 2.2.4 = shared people in separate People-list sections.
+const APP_VERSION = 'beta 2.2.4';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -438,6 +450,56 @@ function applyEnvironmentChrome() {
   }
 }
 applyEnvironmentChrome();
+function previewShareRows() {
+  return previewShares.map(s => ({
+    owner_id: s.owner_id,
+    owner_label: s.owner_label,
+    shared_at: s.shared_at,
+    customer_count: (s.customers || []).length,
+    permission: s.permission === 'log' ? 'log' : 'view'
+  }));
+}
+function previewSharedCircle(ownerId) {
+  const share = previewShares.find(s => String(s.owner_id) === String(ownerId));
+  if (!share) return null;
+  return {
+    customers: (share.customers || []).map(c => ({ ...c })),
+    activities: (share.activities || []).map(a => ({ ...a })),
+    permission: share.permission === 'log' ? 'log' : 'view'
+  };
+}
+function seedPreviewShares() {
+  const now = new Date().toISOString();
+  previewShares = [
+    {
+      owner_id: 'preview-owner-jordan',
+      owner_label: 'Jordan Hale',
+      shared_at: now,
+      permission: 'view',
+      customers: [
+        { id: 'jh-1', name: 'Avery Lane', phone: '555-0190', email: 'avery@email.com', preferred: 'Text', how_met: 'School', amway_id: '', last_contact: addDays(-4), notes: '' },
+        { id: 'jh-2', name: 'Morgan Ellis', phone: '', email: 'morgan@email.com', preferred: 'Email', how_met: 'Meeting', amway_id: '', last_contact: addDays(-11), notes: '' }
+      ],
+      activities: [
+        { id: 'jh-a1', customer_id: 'jh-1', date: addDays(-4), type: 'Text', notes: 'Checked in' },
+        { id: 'jh-a2', customer_id: 'jh-2', date: addDays(-11), type: 'Email', notes: 'Sent catalog' }
+      ]
+    },
+    {
+      owner_id: 'preview-owner-riley',
+      owner_label: 'Riley Nguyen',
+      shared_at: now,
+      permission: 'log',
+      customers: [
+        { id: 'rn-1', name: 'Casey Patel', phone: '555-0177', email: '', preferred: 'Call', how_met: 'Gym', amway_id: '', last_contact: addDays(-2), notes: '' },
+        { id: 'rn-2', name: 'Quinn Brooks', phone: '', email: 'quinn@email.com', preferred: 'Text', how_met: 'Neighbor', amway_id: '', last_contact: addDays(-8), notes: '' }
+      ],
+      activities: [
+        { id: 'rn-a1', customer_id: 'rn-1', date: addDays(-2), type: 'Call', notes: 'Talked about samples' }
+      ]
+    }
+  ];
+}
 function previewClient() {
   const bags = () => ({ customers, activities, reminders });
   return {
@@ -445,24 +507,12 @@ function previewClient() {
     rpc: async (fn, params) => {
       if (fn === 'find_ibo') return { data: 'preview-user', error: null };
       if (fn === 'list_shares_received') {
-        return {
-          data: [{
-            owner_id: 'preview-owner',
-            owner_label: 'McKinley C.',
-            shared_at: new Date().toISOString(),
-            customer_count: customers.length
-          }],
-          error: null
-        };
+        return { data: previewShareRows(), error: null };
       }
       if (fn === 'get_shared_circle') {
-        const cust = customers.map(c => ({ ...c, id: 'sh-' + c.id }));
-        const acts = activities.map(a => ({
-          ...a,
-          id: 'sha-' + a.id,
-          customer_id: 'sh-' + a.customer_id
-        }));
-        return { data: { customers: cust, activities: acts }, error: null };
+        const circle = previewSharedCircle(params && params.p_owner_id);
+        if (!circle) return { data: null, error: { message: 'not_shared' } };
+        return { data: circle, error: null };
       }
       return { data: null, error: { message: 'Unknown rpc' } };
     },
@@ -530,6 +580,9 @@ let currentView = 'home';
 let myIbo = '';
 let sharesReceived = [];
 let sharedSession = null;
+let sharedCircles = [];
+let expandedShareOwners = new Set();
+let previewShares = [];
 let orderImport = null;
 let uploadNotice = '';
 let pending = null;
@@ -941,6 +994,7 @@ async function boot() {
     reminders = [
       { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false }
     ];
+    seedPreviewShares();
     rememberTableColumns('customers', customers);
     rememberTableColumns('activities', activities);
     rememberTableColumns('reminders', reminders);
@@ -973,9 +1027,9 @@ async function boot() {
 async function loadData() {
   const uid = currentUser.id;
   const [c, a, r] = await Promise.all([
-    sb.from('customers').select('*').order('name'),
-    sb.from('activities').select('*').order('date', { ascending: false }),
-    sb.from('reminders').select('*').eq('completed', false).order('reminder_date')
+    sb.from('customers').select('*').eq('user_id', uid).order('name'),
+    sb.from('activities').select('*').eq('user_id', uid).order('date', { ascending: false }),
+    sb.from('reminders').select('*').eq('user_id', uid).eq('completed', false).order('reminder_date')
   ]);
   if (c.error) { await addMessage('Could not load customers. Run the SQL setup in Supabase first. ' + c.error.message); }
   customers = c.data || [];
@@ -1471,7 +1525,7 @@ async function showView(view) {
   if (radio) radio.checked = true;
   syncChatComposerPlacement();
   if (view === 'home') renderHome();
-  if (view === 'customers') renderCustomers();
+  if (view === 'customers') await renderCustomers();
   if (view === 'followup') renderFollowUp();
   if (view === 'uploads') renderUploads();
   if (view === 'more') await renderMore();
@@ -2778,7 +2832,7 @@ function register(cmd) { registry.push(cmd); }
 register({
   id: 'help',
   match: t => /^(help|\?)$/i.test(t.trim()),
-  run: async () => addMessage('Commands:<br>• Add customer Jane Doe. Met at school.<br>• Called Jane Doe about samples<br>• Set reminder to call Jane on Tuesday<br>• Who needs attention<br>• Suggest products for Jane<br>• Find Jane<br>• Share with name@email.com<br>• Share with IBO 123456<br>Open contact Jane Doe<br>You can put more than one in a sentence: Called Jane about samples. Remind me Friday.<br><br>Tabs: Follow up, Uploads. More → Shared with me (read-only circles others shared).<br><br>Questions (answered from your circle, no confirm):<br>• When did I last contact Jane?<br>• Who have I talked to this week?<br>• Who haven\'t I contacted in 30 days?<br>• What reminders are due today?<br>• What\'s coming up this week?<br>• How did I meet Jane?<br>• How does Jane prefer to be contacted?<br>• Is Jane a prospect or a customer?<br>• Who are my Amway members?<br>• When is Jane\'s membership anniversary?<br>• What did Jane buy, and what was the PV?<br>• Which orders did I log this month?<br>• Who became a customer this month?<br>• Which prospects have I not followed up with?<br>• What did I log for Jane last time?<br><br>Actions wait for Confirm before saving. Type skip when a note is optional. Type cancel to stop.', 'bot', true)
+  run: async () => addMessage('Commands:<br>• Add customer Jane Doe. Met at school.<br>• Called Jane Doe about samples<br>• Set reminder to call Jane on Tuesday<br>• Who needs attention<br>• Suggest products for Jane<br>• Find Jane<br>• Share with name@email.com<br>• Share with IBO 123456<br>Open contact Jane Doe<br>You can put more than one in a sentence: Called Jane about samples. Remind me Friday.<br><br>Tabs: Follow up, Uploads. People lists your circle first, then a collapsed section for each person who shared with you. More → Share your circle, and choose view only or allow logging.<br><br>Questions (answered from your circle, no confirm):<br>• When did I last contact Jane?<br>• Who have I talked to this week?<br>• Who haven\'t I contacted in 30 days?<br>• What reminders are due today?<br>• What\'s coming up this week?<br>• How did I meet Jane?<br>• How does Jane prefer to be contacted?<br>• Is Jane a prospect or a customer?<br>• Who are my Amway members?<br>• When is Jane\'s membership anniversary?<br>• What did Jane buy, and what was the PV?<br>• Which orders did I log this month?<br>• Who became a customer this month?<br>• Which prospects have I not followed up with?<br>• What did I log for Jane last time?<br><br>Actions wait for Confirm before saving. Type skip when a note is optional. Type cancel to stop.', 'bot', true)
 });
 
 register({
@@ -2844,11 +2898,7 @@ register({
     const { data, error } = await sb.rpc('find_ibo', { lookup });
     if (error) { await addMessage('Sharing is not ready yet. Run the find_ibo SQL in Supabase, then try again.'); return; }
     if (!data) { await addMessage('No IBO found for ' + lookup + '. They need an account, and an IBO number only works after they save it in More.'); return; }
-    await askConfirm('Share your whole customer circle with <strong>' + esc(lookup) + '</strong>.', async () => {
-      const { error: insErr } = await sb.from('shares').insert({ owner_id: currentUser.id, recipient_id: data, scope: 'all' });
-      if (insErr) { await addMessage('Share failed: ' + insErr.message); return; }
-      await addMessage('Shared your customer circle with ' + lookup + '.');
-    });
+    openSharePermissionModal(lookup, data);
   }
 });
 
@@ -3033,16 +3083,71 @@ async function showAttentionInChat() {
   await addMessage(parts.join('<br><br>'), 'bot', true);
 }
 
-function renderCustomers() {
-  const view = document.getElementById('customers-view');
-  view.innerHTML = `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px;">
-      <button class="btn ghost" style="width:auto;padding:10px 14px;margin:0;" onclick="showImportOptions()">Import</button>
-      <button class="btn" style="width:auto;padding:10px 14px;margin:0;" onclick="exportData()">Export</button>
-    </div>` + (customers.length ? customers.map(c => `
-      <div class="customer-card" onclick="openCard('${c.id}')">
+function ownCustomerCardHtml(c) {
+  return `<div class="customer-card" data-own-customer="${esc(c.id)}">
         <strong>${esc(c.name)}</strong> <span class="badge">${esc(customerTypeLabel(c))}</span> <span class="badge">${esc(c.preferred || 'Text')}</span>${c.amway_member ? ' <span class="protocol-badge">Amway member</span>' : ''}${(c.outreach_protocol || 'none') !== 'none' ? ' <span class="protocol-badge">' + esc(outreachProtocolLabel(c)) + '</span>' : ''}
         <div style="color:var(--dim);font-size:.85rem;margin-top:4px;">Last: ${formatDate(c.last_contact)}</div>
-      </div>`).join('') : '<div class="empty">No customers yet.</div>');
+      </div>`;
+}
+function sharedCustomerCardHtml(ownerId, c) {
+  return `<div class="customer-card" data-shared-owner="${esc(ownerId)}" data-shared-person="${esc(c.id)}">
+        <strong>${esc(c.name)}</strong> <span class="badge">${esc(c.preferred || 'Text')}</span>
+        <div style="color:var(--dim);font-size:.85rem;margin-top:4px;">Last: ${formatDate(c.last_contact)}</div>
+      </div>`;
+}
+function sharePermissionLabel(permission) {
+  return permission === 'log' ? 'Can log activity' : 'View only';
+}
+async function renderCustomers() {
+  const view = document.getElementById('customers-view');
+  await loadSharedPeopleSections();
+  const own = customers.length
+    ? customers.map(ownCustomerCardHtml).join('')
+    : '<div class="empty">No customers yet.</div>';
+  const shared = sharedCircles.map(circle => {
+    const open = expandedShareOwners.has(String(circle.ownerId));
+    const people = (circle.customers || []).length
+      ? circle.customers.map(c => sharedCustomerCardHtml(circle.ownerId, c)).join('')
+      : '<div class="empty" style="padding:20px 12px;">No people in this shared circle.</div>';
+    return `<section class="people-share">
+      <button type="button" class="people-share-toggle" data-share-toggle="${esc(circle.ownerId)}" aria-expanded="${open ? 'true' : 'false'}">
+        <span>
+          <strong>${esc(circle.ownerLabel || 'IBO')}</strong>
+          <span class="people-share-meta">${(circle.customers || []).length} shared · ${esc(sharePermissionLabel(circle.permission))}</span>
+        </span>
+        <span class="people-share-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>
+      </button>
+      <div class="people-share-body"${open ? '' : ' hidden'}>${people}</div>
+    </section>`;
+  }).join('');
+  view.innerHTML = `<div class="people-toolbar">
+      <button class="btn ghost" style="width:auto;padding:10px 14px;margin:0;" onclick="showImportOptions()">Import</button>
+      <button class="btn" style="width:auto;padding:10px 14px;margin:0;" onclick="exportData()">Export</button>
+    </div>
+    <div class="people-section-label">Your people</div>
+    ${own}
+    ${shared}`;
+  bindPeopleListClicks(view);
+}
+function bindPeopleListClicks(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-own-customer]').forEach(el => {
+    el.addEventListener('click', () => openCard(el.getAttribute('data-own-customer')));
+  });
+  root.querySelectorAll('[data-share-toggle]').forEach(el => {
+    el.addEventListener('click', () => {
+      const id = String(el.getAttribute('data-share-toggle') || '');
+      if (!id) return;
+      if (expandedShareOwners.has(id)) expandedShareOwners.delete(id);
+      else expandedShareOwners.add(id);
+      renderCustomers();
+    });
+  });
+  root.querySelectorAll('[data-shared-person]').forEach(el => {
+    el.addEventListener('click', () => {
+      openSharedPersonFromList(el.getAttribute('data-shared-owner'), el.getAttribute('data-shared-person'));
+    });
+  });
 }
 function refreshFollowUpViews() {
   renderFollowUp();
@@ -3493,6 +3598,38 @@ async function loadSharesReceived() {
   }
   sharesReceived = data || [];
 }
+async function loadSharedPeopleSections() {
+  await loadSharesReceived();
+  const next = [];
+  for (const row of sharesReceived) {
+    const { data, error } = await sb.rpc('get_shared_circle', { p_owner_id: row.owner_id });
+    if (error || !data) continue;
+    next.push({
+      ownerId: row.owner_id,
+      ownerLabel: row.owner_label || 'IBO',
+      permission: (data.permission || row.permission) === 'log' ? 'log' : 'view',
+      customers: data.customers || [],
+      activities: data.activities || []
+    });
+  }
+  sharedCircles = next;
+}
+function sharedCircleByOwner(ownerId) {
+  return sharedCircles.find(c => String(c.ownerId) === String(ownerId)) || null;
+}
+function openSharedPersonFromList(ownerId, customerId) {
+  const circle = sharedCircleByOwner(ownerId);
+  if (!circle) return;
+  sharedSession = {
+    ownerId: circle.ownerId,
+    ownerLabel: circle.ownerLabel,
+    permission: circle.permission,
+    customers: circle.customers,
+    activities: circle.activities,
+    fromPeopleList: true
+  };
+  openSharedCustomerCard(customerId);
+}
 
 function sharedLastLine(customerId) {
   if (!sharedSession) return '—';
@@ -3524,14 +3661,15 @@ function showSharedHtml(html) {
 }
 function renderSharedCircleListHtml() {
   const label = esc(sharedSession.ownerLabel);
+  const canLog = sharedSession.permission === 'log';
   const list = sharedSession.customers.length ? sharedSession.customers.map(c =>
     `<div class="attention-card" data-shared-customer="${esc(c.id)}"><strong>${esc(c.name)}</strong>
     <p style="color:var(--dim);font-size:.85rem;margin-top:4px;">Last · ${esc(sharedLastLine(c.id))}</p></div>`
   ).join('') : '<div class="empty">No customers in this circle.</div>';
   return `<button class="modal-close" onclick="closeSharedView()">×</button>
-    <div class="heard-label">Read-only</div>
+    <div class="heard-label">Shared · ${label}</div>
     <h2 style="font-size:1.2rem;margin:8px 0;">${label}&apos;s circle</h2>
-    <p style="color:var(--dim);font-size:.82rem;margin-bottom:12px;">Call and Text use your phone. You cannot log or edit here.</p>
+    <p style="color:var(--dim);font-size:.82rem;margin-bottom:12px;">${canLog ? 'You can log activity. You cannot edit or delete these people.' : 'View only. You cannot edit, log activity, or complete reminders.'}</p>
     ${list}`;
 }
 
@@ -3550,8 +3688,10 @@ async function openSharedCircle(ownerId, ownerLabel) {
   sharedSession = {
     ownerId,
     ownerLabel: label,
+    permission: data.permission === 'log' ? 'log' : 'view',
     customers: data.customers || [],
-    activities: data.activities || []
+    activities: data.activities || [],
+    fromPeopleList: false
   };
   showSharedHtml(renderSharedCircleListHtml());
 }
@@ -3560,6 +3700,7 @@ function openSharedCustomerCard(customerId) {
   if (!sharedSession) return;
   const c = sharedSession.customers.find(x => x.id === customerId);
   if (!c) return;
+  const canLog = sharedSession.permission === 'log';
   const acts = sharedSession.activities.filter(a => a.customer_id === customerId).slice(0, 10);
   const tel = safeTelHref(c.phone);
   const sms = safeSmsHref(c.phone);
@@ -3568,15 +3709,126 @@ function openSharedCustomerCard(customerId) {
     `<div class="history-head" style="padding:10px 0;border-bottom:1px solid var(--border);font-size:.86rem;grid-template-columns:78px 78px 1fr;">
       <span>${esc(formatDate(a.date))}</span><span>${esc(a.type)}</span><span>${esc(purchaseLine(a))}</span></div>`
   ).join('') : '<div style="color:var(--dim);padding:16px 0;">No activity yet</div>';
+  const back = sharedSession.fromPeopleList
+    ? ''
+    : `<button class="btn ghost" style="width:auto;padding:8px 12px;margin-top:0;" onclick="openSharedCircleFromSession()">Back</button>`;
+  const logBlock = canLog
+    ? `<button type="button" class="btn" data-shared-log="${esc(c.id)}">Log activity</button>
+       <p style="color:var(--dim);font-size:.75rem;margin-top:8px;">You can log activity. You cannot edit or delete this person.</p>`
+    : `<p style="color:var(--dim);font-size:.75rem;margin-top:12px;">View only. You cannot edit, log activity, or complete reminders for this person.</p>`;
   showSharedHtml(`<button class="modal-close" onclick="closeSharedView()">×</button>
-    <button class="btn ghost" style="width:auto;padding:8px 12px;margin-top:0;" onclick="openSharedCircleFromSession()">Back</button>
+    ${back}
     <div class="heard-label">Shared · ${esc(sharedSession.ownerLabel)}</div>
     <h2 style="font-size:1.3rem;">${esc(c.name)}</h2>
+    <p style="color:var(--dim);font-size:.85rem;margin:6px 0 8px;">This person is shared by ${esc(sharedSession.ownerLabel)}.</p>
     <div style="color:var(--dim);font-size:.85rem;margin:6px 0 12px;">Preferred: ${esc(c.preferred || '—')} · Met: ${esc(c.how_met || '—')}${c.amway_id ? ' · Amway ' + esc(c.amway_id) : ''}</div>
     <div style="margin-bottom:10px;">${phone}</div>
+    ${logBlock}
     <div class="history-head"><span>Date</span><span>Activity</span><span>Notes</span></div>
-    ${rows}
-    <p style="color:var(--dim);font-size:.75rem;margin-top:12px;">To track ${esc(c.name)} in your circle, add them on the Customers tab.</p>`);
+    ${rows}`);
+  const root = isWide() ? document.getElementById('customer-pane-body') : document.getElementById('modal-content');
+  const logBtn = root && root.querySelector('[data-shared-log]');
+  if (logBtn) logBtn.addEventListener('click', () => startSharedActivityLog(logBtn.getAttribute('data-shared-log')));
+}
+function startSharedActivityLog(customerId) {
+  if (!sharedSession || sharedSession.permission !== 'log') return;
+  const c = sharedSession.customers.find(x => x.id === customerId);
+  if (!c) return;
+  const types = ['Call', 'Text', 'Email', 'Meeting', 'Follow-up', 'Note'];
+  showSharedHtml(`<button class="modal-close" onclick="closeSharedView()">×</button>
+    <div class="heard-label">Shared · ${esc(sharedSession.ownerLabel)}</div>
+    <h3 style="margin-bottom:12px;">Log activity for ${esc(c.name)}</h3>
+    <label>Activity</label>
+    <select id="shared-log-type" class="field">${types.map(t => `<option>${esc(t)}</option>`).join('')}</select>
+    <label>Note</label>
+    <textarea id="shared-log-note" class="field" rows="3" placeholder="Optional note"></textarea>
+    <button type="button" class="btn" id="shared-log-save">Save activity</button>
+    <button type="button" class="btn ghost" id="shared-log-back">Back</button>`);
+  const root = isWide() ? document.getElementById('customer-pane-body') : document.getElementById('modal-content');
+  const saveBtn = root && root.querySelector('#shared-log-save');
+  const backBtn = root && root.querySelector('#shared-log-back');
+  if (saveBtn) saveBtn.addEventListener('click', () => saveSharedActivityLog(customerId));
+  if (backBtn) backBtn.addEventListener('click', () => openSharedCustomerCard(customerId));
+}
+async function saveSharedActivityLog(customerId) {
+  if (!sharedSession || sharedSession.permission !== 'log') return;
+  const c = sharedSession.customers.find(x => x.id === customerId);
+  if (!c) return;
+  const typeEl = document.getElementById('shared-log-type');
+  const noteEl = document.getElementById('shared-log-note');
+  const type = typeEl ? typeEl.value : 'Note';
+  const notes = noteEl ? noteEl.value.trim() : '';
+  if (MOCK_PREVIEW) {
+    const share = previewShares.find(s => String(s.owner_id) === String(sharedSession.ownerId));
+    if (!share || share.permission !== 'log') {
+      alert('This share is view only.');
+      return;
+    }
+    const row = { id: 'sha-' + Date.now(), customer_id: customerId, date: today(), type, notes };
+    share.activities = [row].concat(share.activities || []);
+    const person = (share.customers || []).find(x => x.id === customerId);
+    if (person) person.last_contact = today();
+    await loadSharedPeopleSections();
+    const circle = sharedCircleByOwner(sharedSession.ownerId);
+    if (circle) {
+      sharedSession.customers = circle.customers;
+      sharedSession.activities = circle.activities;
+    }
+    openSharedCustomerCard(customerId);
+    if (currentView === 'customers') renderCustomers();
+    return;
+  }
+  const { data, error } = await insertRow('activities', {
+    user_id: sharedSession.ownerId,
+    customer_id: customerId,
+    date: today(),
+    type,
+    notes
+  });
+  if (error) {
+    alert(error.message || 'Could not log activity.');
+    return;
+  }
+  if (data) sharedSession.activities.unshift(data);
+  c.last_contact = today();
+  openSharedCustomerCard(customerId);
+  if (currentView === 'customers') renderCustomers();
+}
+function selectedSharePermission(groupName) {
+  const checked = document.querySelector('input[name="' + groupName + '"]:checked');
+  return checked && checked.value === 'log' ? 'log' : 'view';
+}
+function sharePermissionFieldsHtml(groupName) {
+  const name = groupName || 'share-permission';
+  return `<div class="share-perm">
+    <label><input type="radio" name="${esc(name)}" value="view" checked> View only</label>
+    <label><input type="radio" name="${esc(name)}" value="log"> Allow logging activity</label>
+  </div>`;
+}
+function openSharePermissionModal(lookup, recipientId) {
+  openModal(`<button class="modal-close" onclick="closeModal()">×</button>
+    <h3 style="margin-bottom:8px;">Share your circle</h3>
+    <p style="color:var(--dim);font-size:.9rem;">Share with ${esc(lookup)}. View only is the default.</p>
+    ${sharePermissionFieldsHtml('share-permission-modal')}
+    <button type="button" class="btn" id="share-confirm-btn">Share</button>`);
+  const root = isWide() ? document.getElementById('customer-pane-body') : document.getElementById('modal-content');
+  const btn = root && root.querySelector('#share-confirm-btn');
+  if (btn) btn.addEventListener('click', () => confirmShareCircle(lookup, recipientId, selectedSharePermission('share-permission-modal')));
+}
+async function confirmShareCircle(lookup, recipientId, permission) {
+  const perm = permission === 'log' ? 'log' : 'view';
+  const { error: insErr } = await sb.from('shares').insert({
+    owner_id: currentUser.id,
+    recipient_id: recipientId,
+    scope: 'all',
+    permission: perm
+  });
+  if (insErr) {
+    await addMessage('Share failed: ' + insErr.message);
+    return;
+  }
+  closeModal();
+  await addMessage('Shared your customer circle with ' + esc(lookup) + ' (' + (perm === 'log' ? 'allow logging' : 'view only') + ').', 'bot', true);
 }
 
 async function renderMore() {
@@ -3586,7 +3838,7 @@ async function renderMore() {
         const sharedLabel = s.shared_at ? formatDate(String(s.shared_at).slice(0, 10)) : '—';
         return `<div class="attention-card" data-shared-owner="${esc(s.owner_id)}">
         <strong>${esc(s.owner_label || 'IBO')}</strong>
-        <p style="color:var(--dim);font-size:.85rem;margin-top:4px;">${Number(s.customer_count) || 0} customer${Number(s.customer_count) === 1 ? '' : 's'} · shared ${esc(sharedLabel)}</p>
+        <p style="color:var(--dim);font-size:.85rem;margin-top:4px;">${Number(s.customer_count) || 0} customer${Number(s.customer_count) === 1 ? '' : 's'} · ${esc(sharePermissionLabel(s.permission))} · shared ${esc(sharedLabel)}</p>
       </div>`;
       }).join('')
     : '<div class="empty" style="padding:24px 16px;">No one has shared a circle with you yet.</div>';
@@ -3597,11 +3849,12 @@ async function renderMore() {
     <input id="my-ibo" class="field" placeholder="Your IBO number" value="${esc(myIbo)}">
     <button class="btn" onclick="saveMyIbo()">Save IBO number</button>
     <h3 style="margin:28px 0 8px;">Share your circle</h3>
-    <p style="color:var(--dim);font-size:.9rem;">Share by their email or their IBO number. Nothing is sent to Amway.</p>
+    <p style="color:var(--dim);font-size:.9rem;">Share by their email or their IBO number. Nothing is sent to Amway. View only is the default.</p>
     <input id="share-lookup" class="field" placeholder="Email or IBO number">
+    ${sharePermissionFieldsHtml('share-permission-more')}
     <button class="btn" onclick="shareFromForm()">Share</button>
     <h3 style="margin:28px 0 8px;">Shared with me</h3>
-    <p style="color:var(--dim);font-size:.9rem;">Read-only view. Tap a name to browse their customers.</p>
+    <p style="color:var(--dim);font-size:.9rem;">Shared people also appear on the People tab, in a section for each person who shared with you.</p>
     ${sharedBlock}
     <h3 style="margin:28px 0 8px;">Feedback</h3>
     <p style="color:var(--dim);font-size:.9rem;">Tell me what broke. A screenshot of this screen is attached when the browser allows it.</p>
@@ -3619,8 +3872,13 @@ async function saveMyIbo() {
 }
 async function shareFromForm() {
   const lookup = document.getElementById('share-lookup').value.trim();
-  openChatSheet(true);
-  await registry.find(c => c.id === 'share').run('Share with ' + lookup);
+  if (!lookup) { alert('Enter an email or IBO number.'); return; }
+  if (!currentUser) { alert('Sign in first.'); return; }
+  const permission = selectedSharePermission('share-permission-more');
+  const { data, error } = await sb.rpc('find_ibo', { lookup });
+  if (error) { alert('Sharing is not ready yet.'); return; }
+  if (!data) { alert('No IBO found for ' + lookup + '.'); return; }
+  await confirmShareCircle(lookup, data, permission);
 }
 async function sendFeedback() {
   const message = document.getElementById('feedback-text').value.trim();
