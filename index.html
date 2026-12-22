@@ -4291,6 +4291,15 @@ function csvField(value) {
 function csvPersonName(value) {
   return csvField(value);
 }
+function csvAmwayDisplayName(value) {
+  const collapsed = csvPersonName(value);
+  if (!collapsed) return '';
+  const comma = collapsed.match(/^([^,]+),\s*(.+)$/);
+  if (comma) return csvPersonName(comma[2] + ' ' + comma[1]);
+  const parts = collapsed.split(' ').filter(Boolean);
+  if (parts.length < 2) return collapsed;
+  return parts.slice(1).join(' ') + ' ' + parts[0];
+}
 function parseCsvRecords(text) {
   const s = String(text || '').replace(/^\uFEFF/, '');
   const records = [];
@@ -4343,12 +4352,14 @@ function parseCsvCustomers(text) {
   const metIdx = csvHeaderIndex(headers, h => h.includes('met') && !h.includes('name'));
   const preferIdx = csvHeaderIndex(headers, h => h.includes('prefer') && !h.includes('language'));
   const numberIdx = csvHeaderIndex(headers, h => h.includes('customer number') || h === 'number');
+  const amwayName = headers.some(h => h === 'customer name' || h.includes('customer name'));
   const rows = [];
   for (let i = 1; i < records.length; i++) {
     const cells = records[i];
     if (isCsvFooterRecord(cells)) continue;
     if (numberIdx >= 0 && csvBlank(cells[numberIdx])) continue;
-    const name = csvPersonName((nameIdx >= 0 ? cells[nameIdx] : '') || cells[0] || '');
+    const rawName = (nameIdx >= 0 ? cells[nameIdx] : '') || cells[0] || '';
+    const name = amwayName ? csvAmwayDisplayName(rawName) : csvPersonName(rawName);
     if (!name || name.toUpperCase().includes('CONFIDENTIAL')) continue;
     const existing = findOwnCustomerByName(name);
     rows.push({
