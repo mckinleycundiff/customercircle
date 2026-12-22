@@ -156,13 +156,18 @@ body.env-dev #login-screen .env-dev-note { font-size:.8rem; color:#7a5c00; margi
 .customer-card, .attention-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:10px; cursor:pointer; box-shadow:var(--shadow); min-width:0; overflow-wrap:anywhere; }
 .people-toolbar { display:flex; justify-content:flex-end; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
 .people-section-label { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; margin:4px 0 10px; }
-.people-share { margin-top:14px; }
-.people-share-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:#fff; border:1px solid var(--border); border-radius:16px; padding:14px 16px; box-shadow:var(--shadow); cursor:pointer; text-align:left; color:inherit; font:inherit; min-width:0; }
-.people-share-toggle strong { display:block; font-weight:650; overflow-wrap:anywhere; }
-.people-share-meta { display:block; color:var(--dim); font-size:.8rem; margin-top:3px; }
+.people-share { background:#e8ecf7; border:1px solid #c5cce3; border-radius:18px; padding:10px; margin:14px 0 8px; }
+.people-share-toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:transparent; border:none; padding:6px 6px 8px; cursor:pointer; text-align:left; color:inherit; font:inherit; min-width:0; }
+.people-share-who { display:flex; align-items:center; gap:10px; min-width:0; }
+.people-share-avatar { width:36px; height:36px; border-radius:50%; background:#38539A; color:#fff; display:flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:700; flex-shrink:0; }
+.people-share-kicker { display:block; font-size:.66rem; letter-spacing:.06em; text-transform:uppercase; color:#38539A; font-weight:700; }
+.people-share-toggle strong { display:block; font-size:1rem; font-weight:700; overflow-wrap:anywhere; }
+.people-share-meta { display:block; color:#5b6478; font-size:.78rem; margin-top:2px; }
 .people-share-caret { color:#38539A; font-size:1.05rem; flex-shrink:0; }
-.people-share-body { margin-top:10px; }
+.people-share-body { padding-top:4px; }
 .people-share-body[hidden] { display:none; }
+.people-share-body .customer-card { margin-bottom:8px; }
+.people-share-body .customer-card:last-child { margin-bottom:0; }
 .share-perm { display:flex; flex-direction:column; gap:8px; margin:10px 0 4px; }
 .share-perm label { display:flex; align-items:flex-start; gap:8px; margin:0; color:var(--text); font-size:.9rem; }
 .share-perm input { margin-top:3px; }
@@ -3098,6 +3103,12 @@ function sharedCustomerCardHtml(ownerId, c) {
 function sharePermissionLabel(permission) {
   return permission === 'log' ? 'Can log activity' : 'View only';
 }
+function shareInitials(label) {
+  const parts = String(label || 'IBO').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'IB';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
 async function renderCustomers() {
   const view = document.getElementById('customers-view');
   await loadSharedPeopleSections();
@@ -3109,11 +3120,16 @@ async function renderCustomers() {
     const people = (circle.customers || []).length
       ? circle.customers.map(c => sharedCustomerCardHtml(circle.ownerId, c)).join('')
       : '<div class="empty" style="padding:20px 12px;">No people in this shared circle.</div>';
+    const sharer = circle.ownerLabel || 'IBO';
     return `<section class="people-share">
       <button type="button" class="people-share-toggle" data-share-toggle="${esc(circle.ownerId)}" aria-expanded="${open ? 'true' : 'false'}">
-        <span>
-          <strong>${esc(circle.ownerLabel || 'IBO')}</strong>
-          <span class="people-share-meta">${(circle.customers || []).length} shared · ${esc(sharePermissionLabel(circle.permission))}</span>
+        <span class="people-share-who">
+          <span class="people-share-avatar" aria-hidden="true">${esc(shareInitials(sharer))}</span>
+          <span>
+            <span class="people-share-kicker">Shared by</span>
+            <strong>${esc(sharer)}</strong>
+            <span class="people-share-meta">${(circle.customers || []).length} shared · ${esc(sharePermissionLabel(circle.permission))}</span>
+          </span>
         </span>
         <span class="people-share-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>
       </button>
