@@ -4277,33 +4277,87 @@ async function handleImport(event) {
   event.target.value = '';
 }
 function findOwnCustomerByName(name) {
-  const n = String(name || '').toLowerCase().trim();
+  const n = csvPersonName(name).toLowerCase();
   if (!n) return null;
-  return customers.find(c => String(c.name || '').toLowerCase().trim() === n) || null;
+  return customers.find(c => csvPersonName(c.name).toLowerCase() === n) || null;
+}
+function csvBlank(value) {
+  const t = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return !t || t === '-' || t === '--';
+}
+function csvField(value) {
+  return csvBlank(value) ? '' : String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+function csvPersonName(value) {
+  return csvField(value);
+}
+function parseCsvRecords(text) {
+  const s = String(text || '').replace(/^\uFEFF/, '');
+  const records = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') { cell += '"'; i++; }
+        else inQuotes = false;
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+    if (ch === '"') { inQuotes = true; continue; }
+    if (ch === ',') { row.push(cell); cell = ''; continue; }
+    if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell);
+      records.push(row);
+      row = [];
+      cell = '';
+      continue;
+    }
+    cell += ch;
+  }
+  if (inQuotes || cell.length || row.length) {
+    row.push(cell);
+    records.push(row);
+  }
+  return records;
+}
+function csvHeaderIndex(headers, test) {
+  return headers.findIndex(h => test(h));
+}
+function isCsvFooterRecord(cells) {
+  const joined = cells.join(' ').toUpperCase();
+  return joined.includes('CONFIDENTIAL') && joined.includes('AMWAY');
 }
 function parseCsvCustomers(text) {
-  const lines = String(text || '').split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return { empty: true, rows: [], phoneCol: false, emailCol: false, metCol: false, preferCol: false };
-  const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
-  const idx = name => headers.findIndex(h => h.includes(name));
-  const nameIdx = idx('name');
-  const phoneIdx = idx('phone');
-  const emailIdx = idx('email');
-  const metIdx = idx('met');
-  const preferIdx = idx('prefer');
+  const records = parseCsvRecords(text).filter(cells => cells.some(c => String(c || '').trim()));
+  if (records.length < 2) return { empty: true, rows: [], phoneCol: false, emailCol: false, metCol: false, preferCol: false };
+  const headers = records[0].map(h => String(h || '').replace(/^"|"$/g, '').trim().toLowerCase());
+  const nameIdx = csvHeaderIndex(headers, h => h.includes('name') && !h.includes('number'));
+  const phoneIdx = csvHeaderIndex(headers, h => h.includes('phone'));
+  const emailIdx = csvHeaderIndex(headers, h => h.includes('email'));
+  const metIdx = csvHeaderIndex(headers, h => h.includes('met') && !h.includes('name'));
+  const preferIdx = csvHeaderIndex(headers, h => h.includes('prefer') && !h.includes('language'));
+  const numberIdx = csvHeaderIndex(headers, h => h.includes('customer number') || h === 'number');
   const rows = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cells = (lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || []).map(c => c.replace(/^"|"$/g, '').trim());
-    const name = ((nameIdx >= 0 ? cells[nameIdx] : '') || cells[0] || '');
-    if (!name) continue;
+  for (let i = 1; i < records.length; i++) {
+    const cells = records[i];
+    if (isCsvFooterRecord(cells)) continue;
+    if (numberIdx >= 0 && csvBlank(cells[numberIdx])) continue;
+    const name = csvPersonName((nameIdx >= 0 ? cells[nameIdx] : '') || cells[0] || '');
+    if (!name || name.toUpperCase().includes('CONFIDENTIAL')) continue;
     const existing = findOwnCustomerByName(name);
     rows.push({
       i: rows.length,
       name,
-      phone: phoneIdx >= 0 ? (cells[phoneIdx] || '') : '',
-      email: emailIdx >= 0 ? (cells[emailIdx] || '') : '',
-      how_met: metIdx >= 0 ? (cells[metIdx] || '') : '',
-      preferred: preferIdx >= 0 ? (cells[preferIdx] || '') : '',
+      phone: phoneIdx >= 0 ? csvField(cells[phoneIdx]) : '',
+      email: emailIdx >= 0 ? csvField(cells[emailIdx]) : '',
+      how_met: metIdx >= 0 ? csvField(cells[metIdx]) : '',
+      preferred: preferIdx >= 0 ? csvField(cells[preferIdx]) : '',
       existingId: existing ? existing.id : null,
       existing: !!existing,
       action: existing ? 'skip' : 'add'
