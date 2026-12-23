@@ -10,7 +10,7 @@ const GROK_MS = 35000;
 /** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
 const MAX_IMAGE_CHARS = 280_000;
 const MAX_IMAGE_BYTES = 200_000;
-const EXTRACT_ORDERS_BUILD = 'grok-success-quota-v1';
+const EXTRACT_ORDERS_BUILD = 'grok-photo-count-v1';
 const SIGNED_URL_SECONDS = 120;
 const VISION_MODELS = ['grok-4.7', 'grok-2-vision-1212', 'grok-2-vision-0811'] as const;
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
@@ -56,9 +56,14 @@ async function checkPhotoQuota(admin: AdminRpc, userId: string): Promise<Respons
   return json({ message: 'Photo upload limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
 }
 
-async function recordPhotoSuccess(admin: AdminRpc, userId: string) {
-  const { error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'photo' });
-  if (error) console.error('extract-orders success count', (error.message || '').slice(0, 180));
+async function recordPhotoSuccess(admin: AdminRpc, userId: string): Promise<number> {
+  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'photo' });
+  if (error) {
+    console.error('extract-orders success count', (error.message || '').slice(0, 180));
+    return 0;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 async function recordPhotoFailure(admin: AdminRpc, userId: string) {
@@ -624,9 +629,15 @@ Deno.serve(async (req) => {
         message: 'Grok replied but we could not read the order list. Try the screenshot again.',
       }, 200);
     }
-    await recordPhotoSuccess(admin, user.id);
+    const photoUploads = await recordPhotoSuccess(admin, user.id);
     quotaSettled = true;
-    return json({ orders: extracted.orders, code: extracted.orders.length ? 'ok' : 'empty', credit_used: true });
+    return json({
+      orders: extracted.orders,
+      code: extracted.orders.length ? 'ok' : 'empty',
+      credit_used: true,
+      photo_uploads: photoUploads,
+      photo_limit: 10,
+    });
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
     const detail = err instanceof Error ? err.message : String(err);
