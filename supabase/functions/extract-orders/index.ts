@@ -10,8 +10,7 @@ const GROK_MS = 35000;
 /** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
 const MAX_IMAGE_CHARS = 280_000;
 const MAX_IMAGE_BYTES = 200_000;
-const EXTRACT_ORDERS_BUILD = 'grok-quota-v1';
-const GROK_DAILY_LIMIT = 15;
+const EXTRACT_ORDERS_BUILD = 'grok-photo-count-v1';
 const SIGNED_URL_SECONDS = 120;
 const VISION_MODELS = ['grok-4.7', 'grok-2-vision-1212', 'grok-2-vision-0811'] as const;
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
@@ -29,25 +28,47 @@ function serviceKey() {
   return parsed.default || Object.values(parsed)[0];
 }
 
-async function takeGrokCall(
-  admin: { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }> },
-  userId: string,
-): Promise<Response | null> {
-  const { data, error } = await admin.rpc('consume_grok_call', { p_user_id: userId, p_limit: GROK_DAILY_LIMIT });
-  if (!error && data === true) return null;
+type AdminRpc = {
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }>;
+};
+
+function quotaMissing(error: { message?: string; code?: string } | null, name: string) {
   const msg = (error && error.message) || '';
-  const missing = !!error && (error.code === 'PGRST202' || /consume_grok_call|schema cache/i.test(msg));
-  if (missing) {
+  return !!error && (error.code === 'PGRST202' || new RegExp(name + '|schema cache', 'i').test(msg));
+}
+
+async function checkPhotoQuota(admin: AdminRpc, userId: string): Promise<Response | null> {
+  const { data, error } = await admin.rpc('check_grok_quota', { p_user_id: userId, p_kind: 'photo' });
+  if (!error && data === 'ok') return null;
+  if (quotaMissing(error, 'check_grok_quota')) {
     return json({
       message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.',
       code: 'limit_config',
     }, 503);
   }
   if (error) {
-    console.error('extract-orders quota', msg.slice(0, 180));
+    console.error('extract-orders quota', ((error && error.message) || '').slice(0, 180));
     return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
   }
-  return json({ message: 'Grok limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
+  if (data === 'failures') {
+    return json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429);
+  }
+  return json({ message: 'Photo upload limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
+}
+
+async function recordPhotoSuccess(admin: AdminRpc, userId: string): Promise<number> {
+  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'photo' });
+  if (error) {
+    console.error('extract-orders success count', (error.message || '').slice(0, 180));
+    return 0;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+async function recordPhotoFailure(admin: AdminRpc, userId: string) {
+  const { error } = await admin.rpc('record_grok_failure', { p_user_id: userId });
+  if (error) console.error('extract-orders failure count', (error.message || '').slice(0, 180));
 }
 
 function partText(part: unknown): string {
@@ -222,16 +243,11 @@ async function fetchGrok(
   hop: string,
   url: string,
   payload: unknown,
-  beforeCall?: () => Promise<Response | null>,
-): Promise<{ ok: Response } | { fail: HopFail } | { limit: Response }> {
+): Promise<{ ok: Response } | { fail: HopFail }> {
   const key = Deno.env.get('XAI_API_KEY') || '';
   if (!key) {
     console.error('extract-orders missing XAI_API_KEY');
     return { fail: { hop, status: 0, error: 'XAI_API_KEY is not set on extract-orders' } };
-  }
-  if (beforeCall) {
-    const limited = await beforeCall();
-    if (limited) return { limit: limited };
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GROK_MS);
@@ -388,6 +404,10 @@ Deno.serve(async (req) => {
     contentType: req.headers.get('content-type'),
     hasAuth: req.headers.has('Authorization'),
   });
+  let photoAdmin: AdminRpc | null = null;
+  let photoUserId = '';
+  let grokAttempted = false;
+  let quotaSettled = false;
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
@@ -468,6 +488,14 @@ Deno.serve(async (req) => {
     if (!Deno.env.get('XAI_API_KEY')) {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
+    photoAdmin = admin;
+    photoUserId = user.id;
+    const photoBlocked = await checkPhotoQuota(admin, user.id);
+    if (photoBlocked) {
+      if (storedPath) admin.storage.from('order-screenshots').remove([storedPath]).catch(() => {});
+      return photoBlocked;
+    }
+    grokAttempted = true;
 
     type Hop = { hop: string; url: string; payload: Record<string, unknown> };
 
@@ -528,11 +556,10 @@ Deno.serve(async (req) => {
       ];
     }
 
-    async function runHopChain(hops: Hop[]): Promise<{ ok: Response } | { fail: HopFail } | { limit: Response }> {
+    async function runHopChain(hops: Hop[]): Promise<{ ok: Response } | { fail: HopFail }> {
       let lastFail: HopFail = { hop: 'init', status: 0, error: 'no hop ran' };
       for (const step of hops) {
-        const hopResult = await fetchGrok(step.hop, step.url, step.payload, () => takeGrokCall(admin, user.id));
-        if ('limit' in hopResult) return hopResult;
+        const hopResult = await fetchGrok(step.hop, step.url, step.payload);
         if ('ok' in hopResult) return hopResult;
         lastFail = hopResult.fail;
         if (hopResult.fail.status !== 400) return { fail: lastFail };
@@ -557,7 +584,6 @@ Deno.serve(async (req) => {
     for (const source of imageSources) {
       for (const model of VISION_MODELS) {
         const chain = await runHopChain(grokHopsFor(source.url, model));
-        if ('limit' in chain) return chain.limit;
         if ('ok' in chain) {
           grokOk = chain.ok;
           break outer;
@@ -577,11 +603,17 @@ Deno.serve(async (req) => {
       admin.storage.from('order-screenshots').remove([storedPath]).catch(() => {});
     }
 
-    if (!grokOk) return failPayload(lastFail);
+    if (!grokOk) {
+      await recordPhotoFailure(admin, user.id);
+      quotaSettled = true;
+      return failPayload(lastFail);
+    }
 
     const data = await grokOk.json();
     const extracted = ordersFromGrok(data);
     if (!extracted.raw.trim() && !extracted.orders.length) {
+      await recordPhotoFailure(admin, user.id);
+      quotaSettled = true;
       return json({
         orders: [],
         code: 'empty_output',
@@ -589,17 +621,30 @@ Deno.serve(async (req) => {
       }, 200);
     }
     if (!extracted.orders.length && extracted.raw.trim() && !parseOrdersJson(extracted.raw) && !parsedObject(data)) {
+      await recordPhotoFailure(admin, user.id);
+      quotaSettled = true;
       return json({
         orders: [],
         code: 'parse_error',
         message: 'Grok replied but we could not read the order list. Try the screenshot again.',
       }, 200);
     }
-    return json({ orders: extracted.orders, code: extracted.orders.length ? 'ok' : 'empty' });
+    const photoUploads = await recordPhotoSuccess(admin, user.id);
+    quotaSettled = true;
+    return json({
+      orders: extracted.orders,
+      code: extracted.orders.length ? 'ok' : 'empty',
+      credit_used: true,
+      photo_uploads: photoUploads,
+      photo_limit: 10,
+    });
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
     const detail = err instanceof Error ? err.message : String(err);
     console.error('extract-orders throw', detail);
+    if (photoAdmin && photoUserId && grokAttempted && !quotaSettled) {
+      await recordPhotoFailure(photoAdmin, photoUserId);
+    }
     if (timedOut) return failPayload({ hop: 'handler', status: 0, error: detail, timedOut: true });
     if (detail === 'No server key') {
       return json({ message: 'Order reader is missing the Supabase service key.', code: 'server_key', orders: [] }, 200);
