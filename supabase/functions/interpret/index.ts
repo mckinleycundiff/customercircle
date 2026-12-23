@@ -43,9 +43,14 @@ async function checkChatQuota(admin: AdminRpc, userId: string): Promise<Response
   return json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429);
 }
 
-async function recordChatSuccess(admin: AdminRpc, userId: string) {
-  const { error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
-  if (error) console.error('interpret success count', (error.message || '').slice(0, 180));
+async function recordChatSuccess(admin: AdminRpc, userId: string): Promise<number> {
+  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
+  if (error) {
+    console.error('interpret success count', (error.message || '').slice(0, 180));
+    return 0;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 async function recordChatFailure(admin: AdminRpc, userId: string) {
@@ -111,10 +116,12 @@ Deno.serve(async (req) => {
     const data = await res.json();
     const raw = outputText(data).trim().replace(/^```json\s*|```$/g, '');
     const parsed = JSON.parse(raw);
-    await recordChatSuccess(admin, user.id);
+    const grokCalls = await recordChatSuccess(admin, user.id);
     return json({
       actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [],
       credit_used: true,
+      grok_calls: grokCalls,
+      grok_limit: 15,
     });
   } catch (_err) {
     if (admin && userId && grokAttempted) await recordChatFailure(admin, userId);

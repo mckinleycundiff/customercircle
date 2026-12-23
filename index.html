@@ -378,7 +378,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.7</span>
+        <span id="app-version">Version beta 2.2.8</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -434,8 +434,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.7 = photo upload count note.
-const APP_VERSION = 'beta 2.2.7';
+// Bump x on each PR. beta 2.2.8 = chat Grok credit count note.
+const APP_VERSION = 'beta 2.2.8';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -2505,8 +2505,14 @@ function sanitizeQuerySpec(query, originalText) {
 
 const GROK_LIMIT_MESSAGE = 'Grok limit reached for today. Try again tomorrow.';
 const GROK_FAIL_MESSAGE = 'Too many failed Grok tries today. Try again tomorrow.';
-const GROK_CREDIT_NOTE = 'Used 1 Grok credit.';
+const GROK_DAILY_LIMIT = 15;
 const PHOTO_DAILY_LIMIT = 10;
+function grokCreditNote(used, limit) {
+  const x = Number(used);
+  const y = Number(limit) || GROK_DAILY_LIMIT;
+  if (!Number.isFinite(x) || x < 1) return '';
+  return 'Used ' + x + ' of ' + y + ' Grok credits for the day';
+}
 function photoCreditNote(used, limit) {
   const x = Number(used);
   const y = Number(limit) || PHOTO_DAILY_LIMIT;
@@ -2538,13 +2544,14 @@ function rememberGrokBlock(message) {
   blockGrokToday();
   try { sessionStorage.setItem(grokBlockKey() + ':msg', message || GROK_LIMIT_MESSAGE); } catch (e) {}
 }
-async function noteGrokCreditUsed(kind, photoUsed, photoLimit) {
+async function noteGrokCreditUsed(kind, used, limit) {
   if (kind === 'photo') {
-    const note = photoCreditNote(photoUsed, photoLimit);
+    const note = photoCreditNote(used, limit);
     if (note) await addMessage(note);
     return;
   }
-  await addMessage(GROK_CREDIT_NOTE);
+  const note = grokCreditNote(used, limit);
+  if (note) await addMessage(note);
 }
 async function readFunctionError(error) {
   let message = 'Grok could not read that. Try one command at a time.';
@@ -2579,7 +2586,7 @@ async function classifyQuestionWithGrok(text) {
       if (/limit reached|failed Grok tries|limit could not/i.test(message)) return { error: message };
       return null;
     }
-    if (data && data.credit_used) await noteGrokCreditUsed('chat');
+    if (data && data.credit_used) await noteGrokCreditUsed('chat', data.grok_calls, data.grok_limit);
     if (!data || !data.query) return null;
     return sanitizeQuerySpec(data.query, text);
   } catch (e) {
@@ -2652,7 +2659,7 @@ async function sendMessage() {
       if (grok.error) {
         if (grok.limit) { await addMessage(esc(grok.error)); return; }
       } else {
-        if (grok.credit_used) await noteGrokCreditUsed('chat');
+        if (grok.credit_used) await noteGrokCreditUsed('chat', grok.grok_calls, grok.grok_limit);
         const fromGrok = plansFromActions(grok.actions || []);
         if (fromGrok && fromGrok.length) { await askPlan(fromGrok); return; }
       }

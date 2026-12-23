@@ -43,9 +43,18 @@ async function checkChatQuota(admin: AdminRpc, userId: string): Promise<Response
   return json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429);
 }
 
-async function recordChatSuccess(admin: AdminRpc, userId: string) {
-  const { error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
-  if (error) console.error('smooth-function success count', (error.message || '').slice(0, 180));
+async function recordChatSuccess(admin: AdminRpc, userId: string): Promise<number> {
+  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
+  if (error) {
+    console.error('smooth-function success count', (error.message || '').slice(0, 180));
+    return 0;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function chatCreditPayload(grokCalls: number) {
+  return { credit_used: true, grok_calls: grokCalls, grok_limit: 15 };
 }
 
 async function recordChatFailure(admin: AdminRpc, userId: string) {
@@ -129,7 +138,8 @@ Deno.serve(async (req) => {
     const data = await res.json();
     const raw = outputText(data).trim().replace(/^```json\s*|```$/g, '');
     const parsed = JSON.parse(raw);
-    await recordChatSuccess(admin, user.id);
+    const grokCalls = await recordChatSuccess(admin, user.id);
+    const credit = chatCreditPayload(grokCalls);
     if (classify) {
       const query = parsed && parsed.query && typeof parsed.query === 'object' ? parsed.query : null;
       const allowed = new Set([
@@ -138,7 +148,7 @@ Deno.serve(async (req) => {
         'customer_info', 'coming_up', 'customer_type', 'amway_members', 'amway_member_status',
         'membership_anniversary', 'purchases_for', 'orders_in_range', 'became_customers', 'prospects_no_followup',
       ]);
-      if (!query || !allowed.has(String(query.kind || ''))) return json({ query: null, credit_used: true });
+      if (!query || !allowed.has(String(query.kind || ''))) return json({ query: null, ...credit });
       return json({
         query: {
           kind: String(query.kind),
@@ -146,12 +156,12 @@ Deno.serve(async (req) => {
           field: query.field === 'how_met' || query.field === 'preferred' ? query.field : '',
           type: String(query.type || '').slice(0, 20),
         },
-        credit_used: true,
+        ...credit,
       });
     }
     return json({
       actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [],
-      credit_used: true,
+      ...credit,
     });
   } catch (_err) {
     if (admin && userId && grokAttempted) await recordChatFailure(admin, userId);
