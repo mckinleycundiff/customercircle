@@ -18,24 +18,39 @@ function serviceKey() {
   return parsed.default || Object.values(parsed)[0];
 }
 
-const GROK_DAILY_LIMIT = 15;
+type AdminRpc = {
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }>;
+};
 
-async function takeGrokCall(
-  admin: { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string; code?: string } | null }> },
-  userId: string,
-): Promise<Response | null> {
-  const { data, error } = await admin.rpc('consume_grok_call', { p_user_id: userId, p_limit: GROK_DAILY_LIMIT });
-  if (!error && data === true) return null;
+function quotaMissing(error: { message?: string; code?: string } | null, name: string) {
   const msg = (error && error.message) || '';
-  const missing = !!error && (error.code === 'PGRST202' || /consume_grok_call|schema cache/i.test(msg));
-  if (missing) {
+  return !!error && (error.code === 'PGRST202' || new RegExp(name + '|schema cache', 'i').test(msg));
+}
+
+async function checkChatQuota(admin: AdminRpc, userId: string): Promise<Response | null> {
+  const { data, error } = await admin.rpc('check_grok_quota', { p_user_id: userId, p_kind: 'chat' });
+  if (!error && data === 'ok') return null;
+  if (quotaMissing(error, 'check_grok_quota')) {
     return json({ message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.', code: 'limit_config' }, 503);
   }
   if (error) {
-    console.error('interpret quota', msg.slice(0, 180));
+    console.error('interpret quota', ((error && error.message) || '').slice(0, 180));
     return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
   }
+  if (data === 'failures') {
+    return json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429);
+  }
   return json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429);
+}
+
+async function recordChatSuccess(admin: AdminRpc, userId: string) {
+  const { error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
+  if (error) console.error('interpret success count', (error.message || '').slice(0, 180));
+}
+
+async function recordChatFailure(admin: AdminRpc, userId: string) {
+  const { error } = await admin.rpc('record_grok_failure', { p_user_id: userId });
+  if (error) console.error('interpret failure count', (error.message || '').slice(0, 180));
 }
 
 function outputText(data: { output_text?: string; output?: { content?: { text?: string }[] }[] }) {
@@ -49,13 +64,19 @@ function outputText(data: { output_text?: string; output?: { content?: { text?: 
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  let admin: ReturnType<typeof createClient> | null = null;
+  let userId = '';
+  let grokAttempted = false;
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
+    admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
     const { data: userData, error: userError } = await admin.auth.getUser(jwt);
     if (userError || !userData.user) return json({ message: 'Sign in first.' }, 401);
     const user = userData.user;
+    userId = user.id;
+    const blocked = await checkChatQuota(admin, user.id);
+    if (blocked) return blocked;
     const body = await req.json();
     const text = String(body.text || '').slice(0, 1000);
     const names = Array.isArray(body.customers) ? body.customers.map((n: unknown) => String(n)).slice(0, 200) : [];
@@ -69,8 +90,7 @@ Deno.serve(async (req) => {
     ].join('\n');
 
     const payload = { model: 'grok-4.7', input: instructions, reasoning: { effort: 'low' } };
-    const firstCharge = await takeGrokCall(admin, user.id);
-    if (firstCharge) return firstCharge;
+    grokAttempted = true;
     let res = await fetch('https://api.x.ai/v1/responses', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },
@@ -78,20 +98,26 @@ Deno.serve(async (req) => {
     });
     if (res.status === 400) {
       delete (payload as { reasoning?: unknown }).reasoning;
-      const retryCharge = await takeGrokCall(admin, user.id);
-      if (retryCharge) return retryCharge;
       res = await fetch('https://api.x.ai/v1/responses', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + Deno.env.get('XAI_API_KEY'), 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
     }
-    if (!res.ok) return json({ message: 'Grok could not read that. Try one command at a time.' }, 502);
+    if (!res.ok) {
+      await recordChatFailure(admin, user.id);
+      return json({ message: 'Grok could not read that. Try one command at a time.' }, 502);
+    }
     const data = await res.json();
     const raw = outputText(data).trim().replace(/^```json\s*|```$/g, '');
     const parsed = JSON.parse(raw);
-    return json({ actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [] });
+    await recordChatSuccess(admin, user.id);
+    return json({
+      actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [],
+      credit_used: true,
+    });
   } catch (_err) {
+    if (admin && userId && grokAttempted) await recordChatFailure(admin, userId);
     return json({ message: 'Grok could not read that. Try one command at a time.' }, 500);
   }
 });

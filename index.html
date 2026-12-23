@@ -378,7 +378,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.5</span>
+        <span id="app-version">Version beta 2.2.6</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -434,8 +434,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.5 = CSV customer upload confirmation.
-const APP_VERSION = 'beta 2.2.5';
+// Bump x on each PR. beta 2.2.6 = per-user Grok success quotas.
+const APP_VERSION = 'beta 2.2.6';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -2503,65 +2503,72 @@ function sanitizeQuerySpec(query, originalText) {
   return spec;
 }
 
-const GROK_DAILY_LIMIT = 15;
 const GROK_LIMIT_MESSAGE = 'Grok limit reached for today. Try again tomorrow.';
+const GROK_FAIL_MESSAGE = 'Too many failed Grok tries today. Try again tomorrow.';
+const GROK_CREDIT_NOTE = 'Used 1 Grok credit.';
+const PHOTO_CREDIT_NOTE = 'Used 1 photo upload.';
 let grokFlight = false;
 let sendBusy = false;
 function grokUtcDay() { return new Date().toISOString().slice(0, 10); }
-function grokCountState() {
-  try {
-    const parsed = JSON.parse(sessionStorage.getItem('cc-grok-count') || 'null');
-    if (!parsed || parsed.day !== grokUtcDay()) return 0;
-    return Number(parsed.n) || 0;
-  } catch (e) { return 0; }
+function grokBlockKey() {
+  const uid = currentUser && currentUser.id ? currentUser.id : 'anon';
+  return 'cc-grok-block:' + uid;
 }
 function grokBlockedToday() {
-  try { if (sessionStorage.getItem('cc-grok-block') === grokUtcDay()) return true; } catch (e) {}
-  return grokCountState() >= GROK_DAILY_LIMIT;
-}
-function noteGrokAttempt() {
-  try {
-    const n = grokCountState() + 1;
-    sessionStorage.setItem('cc-grok-count', JSON.stringify({ day: grokUtcDay(), n }));
-    if (n >= GROK_DAILY_LIMIT) sessionStorage.setItem('cc-grok-block', grokUtcDay());
-  } catch (e) {}
+  try { if (sessionStorage.getItem(grokBlockKey()) === grokUtcDay()) return true; } catch (e) {}
+  return false;
 }
 function blockGrokToday() {
-  try { sessionStorage.setItem('cc-grok-block', grokUtcDay()); } catch (e) {}
+  try { sessionStorage.setItem(grokBlockKey(), grokUtcDay()); } catch (e) {}
 }
 function grokLimitError() {
-  const err = new Error(GROK_LIMIT_MESSAGE);
+  let message = GROK_LIMIT_MESSAGE;
+  try { message = sessionStorage.getItem(grokBlockKey() + ':msg') || GROK_LIMIT_MESSAGE; } catch (e) {}
+  const err = new Error(message);
   err.code = 'limit';
   return err;
+}
+function rememberGrokBlock(message) {
+  blockGrokToday();
+  try { sessionStorage.setItem(grokBlockKey() + ':msg', message || GROK_LIMIT_MESSAGE); } catch (e) {}
+}
+async function noteGrokCreditUsed(kind) {
+  await addMessage(kind === 'photo' ? PHOTO_CREDIT_NOTE : GROK_CREDIT_NOTE);
 }
 async function readFunctionError(error) {
   let message = 'Grok could not read that. Try one command at a time.';
   let status = 0;
+  let code = '';
   try {
     if (error && error.context) {
       status = error.context.status || 0;
       if (typeof error.context.json === 'function') {
         const body = await error.context.json();
         if (body && body.message) message = body.message;
+        if (body && body.code) code = body.code;
       }
     }
   } catch (e) {}
-  if (status === 429 || /limit reached/i.test(message)) {
-    blockGrokToday();
-    message = GROK_LIMIT_MESSAGE;
+  if (status === 429 || code === 'limit' || code === 'failures' || /limit reached|failed Grok tries/i.test(message)) {
+    rememberGrokBlock(message);
   }
   return message;
 }
 async function classifyQuestionWithGrok(text) {
   if (MOCK_PREVIEW) return null;
-  if (grokBlockedToday() || grokFlight) return null;
+  if (grokBlockedToday()) return { error: grokLimitError().message };
+  if (grokFlight) return null;
   grokFlight = true;
-  noteGrokAttempt();
   try {
     const { data, error } = await sb.functions.invoke('smooth-function', {
       body: { mode: 'classify-question', text: String(text || '').slice(0, 1000), customers: customers.map(c => c.name).slice(0, 200) }
     });
-    if (error) { await readFunctionError(error); return null; }
+    if (error) {
+      const message = await readFunctionError(error);
+      if (/limit reached|failed Grok tries|limit could not/i.test(message)) return { error: message };
+      return null;
+    }
+    if (data && data.credit_used) await noteGrokCreditUsed('chat');
     if (!data || !data.query) return null;
     return sanitizeQuerySpec(data.query, text);
   } catch (e) {
@@ -2573,7 +2580,14 @@ async function classifyQuestionWithGrok(text) {
 
 async function answerAssistantQuery(text) {
   let spec = matchLocalQuery(text);
-  if (!spec) spec = await classifyQuestionWithGrok(text);
+  if (!spec) {
+    const classified = await classifyQuestionWithGrok(text);
+    if (classified && classified.error) {
+      await addMessage(esc(classified.error));
+      return;
+    }
+    spec = classified;
+  }
   if (!spec) {
     await logUnansweredAssistant(text);
     await addMessage(
@@ -2624,7 +2638,10 @@ async function sendMessage() {
     const words = spoken.trim().split(/\s+/).length;
     if (words >= 8 && !/\?\s*$/.test(text.trim())) {
       const grok = await interpretWithGrok(text);
-      if (!grok.error) {
+      if (grok.error) {
+        if (grok.limit) { await addMessage(esc(grok.error)); return; }
+      } else {
+        if (grok.credit_used) await noteGrokCreditUsed('chat');
         const fromGrok = plansFromActions(grok.actions || []);
         if (fromGrok && fromGrok.length) { await askPlan(fromGrok); return; }
       }
@@ -2836,15 +2853,17 @@ function dropPlan(i) {
   if (row) row.remove();
 }
 async function interpretWithGrok(text) {
-  if (grokBlockedToday()) return { error: GROK_LIMIT_MESSAGE };
+  if (grokBlockedToday()) return { error: grokLimitError().message, limit: true };
   if (grokFlight) return { error: 'Grok is already working on a request.' };
   grokFlight = true;
-  noteGrokAttempt();
   try {
     const { data, error } = await sb.functions.invoke('smooth-function', {
       body: { text: text.slice(0, 1000), customers: customers.map(c => c.name).slice(0, 200) }
     });
-    if (error) return { error: await readFunctionError(error) };
+    if (error) {
+      const message = await readFunctionError(error);
+      return { error: message, limit: /limit reached|failed Grok tries|limit could not/i.test(message) };
+    }
     return data || {};
   } finally {
     grokFlight = false;
@@ -3339,7 +3358,6 @@ async function extractOrdersFromPhoto(image) {
     throw err;
   }
   let res;
-  noteGrokAttempt();
   try {
     res = await fetch(String(SUPABASE_URL).replace(/\/$/, '') + '/functions/v1/extract-orders', {
       method: 'POST',
@@ -3376,7 +3394,7 @@ async function extractOrdersFromPhoto(image) {
     } else if (res.status === 400 && body.code === 'bad_path') {
       fallback = body.message || 'Invalid screenshot path.';
     }
-    if (res.status === 429 || body.code === 'limit') blockGrokToday();
+    if (res.status === 429 || body.code === 'limit' || body.code === 'failures') rememberGrokBlock(body.message || GROK_LIMIT_MESSAGE);
     const err = new Error(formatExtractError(body, res.status === 429 ? (body.message || GROK_LIMIT_MESSAGE) : fallback, res.status));
     err.code = body.code || (res.status === 429 ? 'limit' : (gateway ? 'gateway' : (res.status === 401 ? 'auth' : 'api')));
     throw err;
@@ -3390,7 +3408,8 @@ async function extractOrdersFromPhoto(image) {
       detail: body.detail || '',
       hop: body.hop || '',
       grok_status: body.grok_status,
-      grok_error: body.grok_error || ''
+      grok_error: body.grok_error || '',
+      credit_used: !!body.credit_used
     };
   }
   return {
@@ -3400,7 +3419,8 @@ async function extractOrdersFromPhoto(image) {
     detail: (body && body.detail) || '',
     hop: (body && body.hop) || '',
     grok_status: body && body.grok_status,
-    grok_error: (body && body.grok_error) || ''
+    grok_error: (body && body.grok_error) || '',
+    credit_used: !!(body && body.credit_used)
   };
   } finally {
     grokFlight = false;
@@ -3442,6 +3462,7 @@ function renderOrderReview() {
     <h2 style="font-size:1.2rem;margin-bottom:8px;">Review orders</h2>
     <p style="color:var(--dim);font-size:.9rem;line-height:1.45;">Nothing is saved until you confirm. Uncheck rows you do not want. Match each order to someone in your circle.</p>
     ${orderImport.preview ? '<img class="order-thumb" alt="Uploaded screenshot" src="' + orderImport.preview + '">' : ''}
+    ${orderImport.creditNote ? '<p style="color:var(--dim);font-size:.85rem;margin-bottom:12px;">' + esc(orderImport.creditNote) + '</p>' : ''}
     ${orderImport.error ? '<p style="color:#b42318;font-size:.9rem;margin-bottom:12px;">' + esc(orderImport.error) + '</p>' : ''}
     ${cards}
     <div class="upload-row-actions">
@@ -3575,8 +3596,10 @@ async function handleOrderPhoto(event) {
       phase: 'review',
       preview: image,
       error: failedRead ? formatExtractError(result, 'Grok replied but we could not read the order list. Try the screenshot again.') : '',
+      creditNote: result.credit_used ? PHOTO_CREDIT_NOTE : '',
       rows: buildOrderReviewRows(orders)
     };
+    if (result.credit_used) await noteGrokCreditUsed('photo');
   } catch (err) {
     orderImport = {
       phase: 'review',
