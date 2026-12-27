@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.10 = security fixes.
-const APP_VERSION = 'beta 2.2.10';
+// Bump x on each PR. beta 2.2.14 = This Month and This Week Home headers.
+const APP_VERSION = 'beta 2.2.14';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -1229,41 +1229,16 @@ function preferredActivityType(c) {
 function weeklyInsightsHistory() {
   const week = weekBounds('this');
   const end = today() < week.end ? today() : week.end;
-  const ids = ownCircleIds();
-  const acts = ownActivities();
-  const contacts = [];
-  const seen = new Set();
-  acts.filter(a => a.date && a.date >= week.start && a.date <= end && OUTREACH_TYPES.has(a.type))
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .forEach(a => {
-      if (seen.has(a.customer_id)) return;
-      const person = customerById(a.customer_id);
-      if (!person) return;
-      seen.add(a.customer_id);
-      contacts.push({ person, date: a.date, detail: a.type });
-    });
-  const finished = [];
-  completedReminders.filter(r => ids.has(r.customer_id)).forEach(r => {
-    const stamp = String(r.reminder_date || r.created_at || '').slice(0, 10);
-    if (stamp && (stamp < addDays(-6) || stamp > end)) return;
-    const person = customerById(r.customer_id);
-    if (!person) return;
-    finished.push({ person, date: stamp || today(), detail: r.action || 'Follow-up' });
-  });
-  acts.filter(a => a.date && a.date >= week.start && a.date <= end && a.type === 'Follow-up').forEach(a => {
+  const newProspects = customers.filter(c => customerTypeOf(c) === 'prospect' && dateInRange(c.created_at, week.start, end)).length;
+  const contacted = new Set();
+  ownActivities().forEach(a => {
+    if (!dateInRange(a.date, week.start, end)) return;
     const person = customerById(a.customer_id);
-    if (!person) return;
-    if (finished.some(row => row.person.id === person.id && row.date === a.date)) return;
-    finished.push({ person, date: a.date, detail: a.notes || 'Follow-up' });
+    if (!person || customerTypeOf(person) !== 'customer') return;
+    contacted.add(person.id);
   });
-  const orders = acts.filter(a => a.date && a.date >= week.start && a.date <= end && String(a.type || '').toLowerCase() === 'purchase')
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .map(a => {
-      const person = customerById(a.customer_id);
-      return person ? { person, date: a.date, detail: purchaseLine(a) } : null;
-    })
-    .filter(Boolean);
-  return { week, contacts, finished, orders };
+  const orders = ownActivities().filter(a => dateInRange(a.date, week.start, end) && String(a.type || '').toLowerCase() === 'purchase').length;
+  return { week, newProspects, customerContacts: contacted.size, orders };
 }
 function circleInsightSuggestions() {
   const openIds = reminderCustomerIds();
@@ -1313,11 +1288,8 @@ function circleInsightSuggestions() {
   });
   return notes.slice(0, 8);
 }
-function insightsHistoryCardHtml(label, rows, empty) {
-  const list = rows.length
-    ? rows.slice(0, 4).map(row => esc(row.person.name) + ' · ' + esc(formatDate(row.date))).join('<br>')
-    : esc(empty);
-  return `<div class="insights-hist-card"><strong>${rows.length}</strong><span class="insights-hist-label">${esc(label)}</span><div class="insights-hist-list">${list}</div></div>`;
+function insightsHistoryCardHtml(label, value) {
+  return `<div class="home-kpi-tile"><strong>${value}</strong><span class="kpi-label">${esc(label)}</span></div>`;
 }
 function insightNoteHtml(note) {
   return `<div class="insights-note" data-insight="${escAttr(note.key)}">
@@ -1335,11 +1307,13 @@ function renderCircleInsights() {
   const history = weeklyInsightsHistory();
   const notes = circleInsightSuggestions();
   root.innerHTML = `
-    <div class="home-section-head"><h3>History this week</h3></div>
+    <div class="home-section-head"><h3>This Week</h3></div>
     <div class="insights-history">
-      ${insightsHistoryCardHtml('Weekly contacts', history.contacts, 'No contacts logged this week.')}
-      ${insightsHistoryCardHtml('Finished follow-ups', history.finished, 'No finished follow-ups this week.')}
-      ${insightsHistoryCardHtml('Orders', history.orders, 'No orders logged this week.')}
+      <div class="home-kpi-grid">
+        ${insightsHistoryCardHtml('New Prospects', history.newProspects)}
+        ${insightsHistoryCardHtml('Customer contacts', history.customerContacts)}
+        ${insightsHistoryCardHtml('Orders', history.orders)}
+      </div>
     </div>
     <div class="home-section-head"><h3>Suggestions</h3></div>
     ${notes.length ? notes.map(insightNoteHtml).join('') : '<div class="empty" style="padding:20px 12px;">No suggestions from your circle right now.</div>'}
