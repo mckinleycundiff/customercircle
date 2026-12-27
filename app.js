@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.14 = This Month and This Week Home headers.
-const APP_VERSION = 'beta 2.2.14';
+// Bump x on each PR. beta 2.2.15 = This Week KPI info buttons.
+const APP_VERSION = 'beta 2.2.15';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -744,15 +744,17 @@ function openKpiTip(btn) {
   }, 0);
 }
 function bindHomeKpiTips() {
-  const root = document.getElementById('home-kpis');
-  if (!root || root.dataset.kpiTipsBound) return;
-  root.dataset.kpiTipsBound = '1';
-  root.addEventListener('click', (e) => {
-    const btn = e.target.closest('.home-kpi-info');
-    if (!btn) return;
-    e.stopPropagation();
-    e.preventDefault();
-    openKpiTip(btn);
+  ['home-kpis', 'home-insights'].forEach(id => {
+    const root = document.getElementById(id);
+    if (!root || root.dataset.kpiTipsBound) return;
+    root.dataset.kpiTipsBound = '1';
+    root.addEventListener('click', (e) => {
+      const btn = e.target.closest('.home-kpi-info');
+      if (!btn) return;
+      e.stopPropagation();
+      e.preventDefault();
+      openKpiTip(btn);
+    });
   });
 }
 function membershipAnchorDay(startStr) {
@@ -1288,9 +1290,6 @@ function circleInsightSuggestions() {
   });
   return notes.slice(0, 8);
 }
-function insightsHistoryCardHtml(label, value) {
-  return `<div class="home-kpi-tile"><strong>${value}</strong><span class="kpi-label">${esc(label)}</span></div>`;
-}
 function insightNoteHtml(note) {
   return `<div class="insights-note" data-insight="${escAttr(note.key)}">
     <div class="insights-note-kicker">${esc(note.kind)}</div>
@@ -1310,9 +1309,9 @@ function renderCircleInsights() {
     <div class="home-section-head"><h3>This Week</h3></div>
     <div class="insights-history">
       <div class="home-kpi-grid">
-        ${insightsHistoryCardHtml('New Prospects', history.newProspects)}
-        ${insightsHistoryCardHtml('Customer contacts', history.customerContacts)}
-        ${insightsHistoryCardHtml('Orders', history.orders)}
+        ${homeKpiTile(history.newProspects, 'New Prospects', 'How many new prospects were added this week.')}
+        ${homeKpiTile(history.customerContacts, 'Customer contacts', 'How many customers were contacted this week. Any kind of activity counts. Count each customer once.')}
+        ${homeKpiTile(history.orders, 'Orders', 'Number of orders this week.')}
       </div>
     </div>
     <div class="home-section-head"><h3>Suggestions</h3></div>
