@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.15 = This Week KPI info buttons.
-const APP_VERSION = 'beta 2.2.15';
+// Bump x on each PR. beta 2.2.16 = KPI tip arrow points at the info button.
+const APP_VERSION = 'beta 2.2.16';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -698,6 +698,7 @@ function closeKpiTip() {
   pop.classList.remove('show', 'tip-below', 'tip-above');
   pop.setAttribute('aria-hidden', 'true');
   pop.textContent = '';
+  pop.style.removeProperty('--kpi-tip-arrow-x');
   document.querySelectorAll('.home-kpi-info[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
   if (window._kpiTipDismiss) {
     document.removeEventListener('click', window._kpiTipDismiss, true);
@@ -734,6 +735,9 @@ function openKpiTip(btn) {
   }
   pop.style.left = left + 'px';
   pop.style.top = Math.max(margin, top) + 'px';
+  const arrowPad = 16;
+  const arrowX = Math.max(arrowPad, Math.min(pop.offsetWidth - arrowPad, (r.left + r.width / 2) - left));
+  pop.style.setProperty('--kpi-tip-arrow-x', arrowX + 'px');
   window._kpiTipDismiss = (e) => {
     if (e.target.closest('.home-kpi-info') || e.target.closest('#kpi-tip-popover')) return;
     closeKpiTip();
