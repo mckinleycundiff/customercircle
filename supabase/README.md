@@ -16,6 +16,8 @@ Apply [`migrations/20261213140000_find_ibo_require_auth.sql`](migrations/2026121
 
 Apply [`migrations/20261213140100_grok_usage_quota.sql`](migrations/20261213140100_grok_usage_quota.sql), [`migrations/20261223174000_grok_success_quota.sql`](migrations/20261223174000_grok_success_quota.sql), and [`migrations/20261223180000_grok_photo_success_count.sql`](migrations/20261223180000_grok_photo_success_count.sql) for the per-user daily Grok caps, then **redeploy all three** edge functions: `extract-orders`, `interpret`, and `smooth-function`. The SQL does not take effect in the functions until that redeploy. After the redeploy, Grok calls fail closed until this SQL has been applied. Chat and other non-photo reads allow 15 successful calls per user per day. Photo uploads allow 10 successful reads per user per day. Failed tries do not consume those credits. Each user is capped at 3 failures per day. After a successful chat read the app shows today's chat count out of 15. After a successful photo read it shows today's photo upload count out of 10.
 
+Apply [`migrations/20261227190000_security_fixes.sql`](migrations/20261227190000_security_fixes.sql) and [`migrations/20261227191000_screenshot_cleanup_api.sql`](migrations/20261227191000_screenshot_cleanup_api.sql) for saved-chat sanitizing, reserved Grok credits, unique IBO numbers, server-side share, and lookup rate limits. Then **redeploy** `extract-orders`, `interpret`, `smooth-function`, and `cleanup-order-screenshots`. Chat and photo functions reserve a credit before calling Grok and finish or release it afterward.
+
 Requires existing `customers`, `activities`, and `find_ibo` setup from your original CustomerCircle schema.
 
 See [`docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md).

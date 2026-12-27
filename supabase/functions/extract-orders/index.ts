@@ -10,7 +10,7 @@ const GROK_MS = 35000;
 /** Grok vision payloads stay reliable under ~200 KiB raw JPEG (base64 expands in JSON). */
 const MAX_IMAGE_CHARS = 280_000;
 const MAX_IMAGE_BYTES = 200_000;
-const EXTRACT_ORDERS_BUILD = 'grok-photo-count-v1';
+const EXTRACT_ORDERS_BUILD = 'security-reserve-cleanup-v1';
 const SIGNED_URL_SECONDS = 120;
 const VISION_MODELS = ['grok-4.7', 'grok-2-vision-1212', 'grok-2-vision-0811'] as const;
 const PATH_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.jpe?g$/i;
@@ -37,27 +37,33 @@ function quotaMissing(error: { message?: string; code?: string } | null, name: s
   return !!error && (error.code === 'PGRST202' || new RegExp(name + '|schema cache', 'i').test(msg));
 }
 
-async function checkPhotoQuota(admin: AdminRpc, userId: string): Promise<Response | null> {
-  const { data, error } = await admin.rpc('check_grok_quota', { p_user_id: userId, p_kind: 'photo' });
-  if (!error && data === 'ok') return null;
-  if (quotaMissing(error, 'check_grok_quota')) {
-    return json({
-      message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.',
-      code: 'limit_config',
-    }, 503);
+async function reservePhotoQuota(admin: AdminRpc, userId: string): Promise<{ blocked: Response | null; reservationId: string }> {
+  const { data, error } = await admin.rpc('reserve_grok_credit', { p_user_id: userId, p_kind: 'photo' });
+  const payload = data && typeof data === 'object' ? data as { status?: string; reservation_id?: string } : null;
+  if (!error && payload && payload.status === 'ok' && payload.reservation_id) {
+    return { blocked: null, reservationId: String(payload.reservation_id) };
+  }
+  if (quotaMissing(error, 'reserve_grok_credit')) {
+    return {
+      blocked: json({
+        message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.',
+        code: 'limit_config',
+      }, 503),
+      reservationId: '',
+    };
   }
   if (error) {
     console.error('extract-orders quota', ((error && error.message) || '').slice(0, 180));
-    return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
+    return { blocked: json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503), reservationId: '' };
   }
-  if (data === 'failures') {
-    return json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429);
+  if (payload && payload.status === 'failures') {
+    return { blocked: json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429), reservationId: '' };
   }
-  return json({ message: 'Photo upload limit reached for today. Try again tomorrow.', code: 'limit' }, 429);
+  return { blocked: json({ message: 'Photo upload limit reached for today. Try again tomorrow.', code: 'limit' }, 429), reservationId: '' };
 }
 
-async function recordPhotoSuccess(admin: AdminRpc, userId: string): Promise<number> {
-  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'photo' });
+async function finishPhotoQuota(admin: AdminRpc, reservationId: string): Promise<number> {
+  const { data, error } = await admin.rpc('finish_grok_credit', { p_reservation_id: reservationId });
   if (error) {
     console.error('extract-orders success count', (error.message || '').slice(0, 180));
     return 0;
@@ -66,9 +72,68 @@ async function recordPhotoSuccess(admin: AdminRpc, userId: string): Promise<numb
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-async function recordPhotoFailure(admin: AdminRpc, userId: string) {
-  const { error } = await admin.rpc('record_grok_failure', { p_user_id: userId });
+async function releasePhotoQuota(admin: AdminRpc, reservationId: string, failed: boolean) {
+  if (!reservationId) return;
+  const { error } = await admin.rpc('release_grok_credit', { p_reservation_id: reservationId, p_failed: failed });
   if (error) console.error('extract-orders failure count', (error.message || '').slice(0, 180));
+}
+
+async function removeScreenshot(
+  admin: { storage: { from: (bucket: string) => { remove: (paths: string[]) => Promise<{ error: { message?: string } | null }> } } },
+  path: string | null,
+) {
+  if (!path) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { error } = await admin.storage.from('order-screenshots').remove([path]);
+      if (!error) return;
+      console.error('extract-orders delete screenshot', (error.message || '').slice(0, 180));
+    } catch (err) {
+      console.error('extract-orders delete screenshot', String(err).slice(0, 180));
+    }
+  }
+}
+
+async function cleanupOldScreenshots(
+  admin: {
+    storage: {
+      from: (bucket: string) => {
+        list: (path: string, opts: { limit: number }) => Promise<{ data: { name: string; created_at?: string; updated_at?: string }[] | null; error: { message?: string } | null }>;
+        remove: (paths: string[]) => Promise<{ error: { message?: string } | null }>;
+      };
+    };
+  },
+) {
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  try {
+    const { data: folders } = await admin.storage.from('order-screenshots').list('', { limit: 1000 });
+    const stale: string[] = [];
+    for (const folder of folders || []) {
+      if (!folder.name) continue;
+      const { data: files } = await admin.storage.from('order-screenshots').list(folder.name, { limit: 1000 });
+      for (const file of files || []) {
+        if (!file.name) continue;
+        const created = Date.parse(file.created_at || file.updated_at || '') || 0;
+        if (created && created < cutoff) stale.push(folder.name + '/' + file.name);
+      }
+    }
+    if (stale.length) await removeScreenshotPaths(admin, stale);
+  } catch (err) {
+    console.error('extract-orders stale screenshot cleanup', String(err).slice(0, 180));
+  }
+}
+
+async function removeScreenshotPaths(
+  admin: { storage: { from: (bucket: string) => { remove: (paths: string[]) => Promise<{ error: { message?: string } | null }> } } },
+  paths: string[],
+) {
+  if (!paths.length) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const { error } = await admin.storage.from('order-screenshots').remove(paths);
+      if (!error) return;
+    } catch (_err) {}
+  }
 }
 
 function partText(part: unknown): string {
@@ -405,18 +470,29 @@ Deno.serve(async (req) => {
     hasAuth: req.headers.has('Authorization'),
   });
   let photoAdmin: AdminRpc | null = null;
-  let photoUserId = '';
   let grokAttempted = false;
   let quotaSettled = false;
+  let reservationId = '';
+  let storedPath: string | null = null;
+  let adminClient: ReturnType<typeof createClient> | null = null;
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
+    const looksLikeUserJwtEarly = jwt.split('.').length === 3 && !/^sb_/i.test(jwt);
+    if (!looksLikeUserJwtEarly) {
+      return json({
+        message: 'Sign in first. The order reader did not get your session.',
+        code: 'auth',
+      }, 401);
+    }
     const loaded = await parseExtractBody(req, contentLength);
     if (loaded instanceof Response) return loaded;
 
     const looksLikeUserJwt = jwt.split('.').length === 3 && !/^sb_/i.test(jwt);
     console.log('extract-orders auth', { jwtLen: jwt.length, looksLikeUserJwt, hasKey: !!Deno.env.get('XAI_API_KEY') });
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey());
+    adminClient = admin;
+    await cleanupOldScreenshots(admin);
     const { data: userData, error: userError } = looksLikeUserJwt
       ? await admin.auth.getUser(jwt)
       : { data: { user: null }, error: { message: jwt ? 'Authorization was an API key, not a user session' : 'No Authorization bearer token' } };
@@ -433,11 +509,11 @@ Deno.serve(async (req) => {
     }
     const user = userData.user;
     let image = loaded.image || '';
-    let storedPath: string | null = null;
     let signedImageUrl = '';
     if (loaded.path) {
       storedPath = loaded.path;
       if (!loaded.path.startsWith(user.id + '/')) {
+        storedPath = null;
         return json({ message: 'That screenshot is not yours.', code: 'auth' }, 403);
       }
       const { data: file, error: dlErr } = await admin.storage.from('order-screenshots').download(loaded.path);
@@ -489,12 +565,9 @@ Deno.serve(async (req) => {
       return failPayload({ hop: 'config', status: 0, error: 'XAI_API_KEY is not set on extract-orders' });
     }
     photoAdmin = admin;
-    photoUserId = user.id;
-    const photoBlocked = await checkPhotoQuota(admin, user.id);
-    if (photoBlocked) {
-      if (storedPath) admin.storage.from('order-screenshots').remove([storedPath]).catch(() => {});
-      return photoBlocked;
-    }
+    const reserved = await reservePhotoQuota(admin, user.id);
+    if (reserved.blocked) return reserved.blocked;
+    reservationId = reserved.reservationId;
     grokAttempted = true;
 
     type Hop = { hop: string; url: string; payload: Record<string, unknown> };
@@ -599,12 +672,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (storedPath) {
-      admin.storage.from('order-screenshots').remove([storedPath]).catch(() => {});
-    }
-
     if (!grokOk) {
-      await recordPhotoFailure(admin, user.id);
+      await releasePhotoQuota(admin, reservationId, true);
       quotaSettled = true;
       return failPayload(lastFail);
     }
@@ -612,7 +681,7 @@ Deno.serve(async (req) => {
     const data = await grokOk.json();
     const extracted = ordersFromGrok(data);
     if (!extracted.raw.trim() && !extracted.orders.length) {
-      await recordPhotoFailure(admin, user.id);
+      await releasePhotoQuota(admin, reservationId, true);
       quotaSettled = true;
       return json({
         orders: [],
@@ -621,7 +690,7 @@ Deno.serve(async (req) => {
       }, 200);
     }
     if (!extracted.orders.length && extracted.raw.trim() && !parseOrdersJson(extracted.raw) && !parsedObject(data)) {
-      await recordPhotoFailure(admin, user.id);
+      await releasePhotoQuota(admin, reservationId, true);
       quotaSettled = true;
       return json({
         orders: [],
@@ -629,7 +698,7 @@ Deno.serve(async (req) => {
         message: 'Grok replied but we could not read the order list. Try the screenshot again.',
       }, 200);
     }
-    const photoUploads = await recordPhotoSuccess(admin, user.id);
+    const photoUploads = await finishPhotoQuota(admin, reservationId);
     quotaSettled = true;
     return json({
       orders: extracted.orders,
@@ -642,8 +711,12 @@ Deno.serve(async (req) => {
     const timedOut = err instanceof Error && (err.name === 'AbortError' || /abort/i.test(err.message));
     const detail = err instanceof Error ? err.message : String(err);
     console.error('extract-orders throw', detail);
-    if (photoAdmin && photoUserId && grokAttempted && !quotaSettled) {
-      await recordPhotoFailure(photoAdmin, photoUserId);
+    if (photoAdmin && reservationId && grokAttempted && !quotaSettled) {
+      await releasePhotoQuota(photoAdmin, reservationId, true);
+      quotaSettled = true;
+    } else if (photoAdmin && reservationId && !quotaSettled) {
+      await releasePhotoQuota(photoAdmin, reservationId, false);
+      quotaSettled = true;
     }
     if (timedOut) return failPayload({ hop: 'handler', status: 0, error: detail, timedOut: true });
     if (detail === 'No server key') {
@@ -655,5 +728,10 @@ Deno.serve(async (req) => {
       detail: detail.slice(0, 180),
       orders: [],
     }, 200);
+  } finally {
+    if (adminClient && reservationId && !quotaSettled) {
+      await releasePhotoQuota(adminClient, reservationId, grokAttempted);
+    }
+    if (adminClient) await removeScreenshot(adminClient, storedPath);
   }
 });

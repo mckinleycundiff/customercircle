@@ -27,24 +27,30 @@ function quotaMissing(error: { message?: string; code?: string } | null, name: s
   return !!error && (error.code === 'PGRST202' || new RegExp(name + '|schema cache', 'i').test(msg));
 }
 
-async function checkChatQuota(admin: AdminRpc, userId: string): Promise<Response | null> {
-  const { data, error } = await admin.rpc('check_grok_quota', { p_user_id: userId, p_kind: 'chat' });
-  if (!error && data === 'ok') return null;
-  if (quotaMissing(error, 'check_grok_quota')) {
-    return json({ message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.', code: 'limit_config' }, 503);
+async function reserveChatQuota(admin: AdminRpc, userId: string): Promise<{ blocked: Response | null; reservationId: string }> {
+  const { data, error } = await admin.rpc('reserve_grok_credit', { p_user_id: userId, p_kind: 'chat' });
+  const payload = data && typeof data === 'object' ? data as { status?: string; reservation_id?: string } : null;
+  if (!error && payload && payload.status === 'ok' && payload.reservation_id) {
+    return { blocked: null, reservationId: String(payload.reservation_id) };
+  }
+  if (quotaMissing(error, 'reserve_grok_credit')) {
+    return {
+      blocked: json({ message: 'Grok limit is not configured yet. Apply the grok usage SQL in Supabase, then try again.', code: 'limit_config' }, 503),
+      reservationId: '',
+    };
   }
   if (error) {
     console.error('interpret quota', ((error && error.message) || '').slice(0, 180));
-    return json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503);
+    return { blocked: json({ message: 'Grok limit could not be checked. Try again later.', code: 'limit' }, 503), reservationId: '' };
   }
-  if (data === 'failures') {
-    return json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429);
+  if (payload && payload.status === 'failures') {
+    return { blocked: json({ message: 'Too many failed Grok tries today. Try again tomorrow.', code: 'failures' }, 429), reservationId: '' };
   }
-  return json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429);
+  return { blocked: json({ message: 'Grok limit reached for today. Send one command at a time.', code: 'limit' }, 429), reservationId: '' };
 }
 
-async function recordChatSuccess(admin: AdminRpc, userId: string): Promise<number> {
-  const { data, error } = await admin.rpc('record_grok_success', { p_user_id: userId, p_kind: 'chat' });
+async function finishChatQuota(admin: AdminRpc, reservationId: string): Promise<number> {
+  const { data, error } = await admin.rpc('finish_grok_credit', { p_reservation_id: reservationId });
   if (error) {
     console.error('interpret success count', (error.message || '').slice(0, 180));
     return 0;
@@ -53,8 +59,9 @@ async function recordChatSuccess(admin: AdminRpc, userId: string): Promise<numbe
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-async function recordChatFailure(admin: AdminRpc, userId: string) {
-  const { error } = await admin.rpc('record_grok_failure', { p_user_id: userId });
+async function releaseChatQuota(admin: AdminRpc, reservationId: string, failed: boolean) {
+  if (!reservationId) return;
+  const { error } = await admin.rpc('release_grok_credit', { p_reservation_id: reservationId, p_failed: failed });
   if (error) console.error('interpret failure count', (error.message || '').slice(0, 180));
 }
 
@@ -72,6 +79,8 @@ Deno.serve(async (req) => {
   let admin: ReturnType<typeof createClient> | null = null;
   let userId = '';
   let grokAttempted = false;
+  let reservationId = '';
+  let quotaSettled = false;
   try {
     const header = req.headers.get('Authorization') || '';
     const jwt = header.replace(/^Bearer\s+/i, '');
@@ -80,8 +89,9 @@ Deno.serve(async (req) => {
     if (userError || !userData.user) return json({ message: 'Sign in first.' }, 401);
     const user = userData.user;
     userId = user.id;
-    const blocked = await checkChatQuota(admin, user.id);
-    if (blocked) return blocked;
+    const reserved = await reserveChatQuota(admin, user.id);
+    if (reserved.blocked) return reserved.blocked;
+    reservationId = reserved.reservationId;
     const body = await req.json();
     const text = String(body.text || '').slice(0, 1000);
     const names = Array.isArray(body.customers) ? body.customers.map((n: unknown) => String(n)).slice(0, 200) : [];
@@ -110,13 +120,15 @@ Deno.serve(async (req) => {
       });
     }
     if (!res.ok) {
-      await recordChatFailure(admin, user.id);
+      await releaseChatQuota(admin, reservationId, true);
+      quotaSettled = true;
       return json({ message: 'Grok could not read that. Try one command at a time.' }, 502);
     }
     const data = await res.json();
     const raw = outputText(data).trim().replace(/^```json\s*|```$/g, '');
     const parsed = JSON.parse(raw);
-    const grokCalls = await recordChatSuccess(admin, user.id);
+    const grokCalls = await finishChatQuota(admin, reservationId);
+    quotaSettled = true;
     return json({
       actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 6) : [],
       credit_used: true,
@@ -124,7 +136,8 @@ Deno.serve(async (req) => {
       grok_limit: 15,
     });
   } catch (_err) {
-    if (admin && userId && grokAttempted) await recordChatFailure(admin, userId);
+    if (admin && reservationId && grokAttempted && !quotaSettled) await releaseChatQuota(admin, reservationId, true);
+    else if (admin && reservationId && !quotaSettled) await releaseChatQuota(admin, reservationId, false);
     return json({ message: 'Grok could not read that. Try one command at a time.' }, 500);
   }
 });
