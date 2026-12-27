@@ -75,6 +75,18 @@ header { background:rgba(247,247,248,.92); backdrop-filter:blur(12px); border-bo
 .home-activity-who strong { font-weight:650; }
 .home-activity-date { color:var(--dim); font-size:.8rem; flex-shrink:0; }
 .home-activity-note { color:var(--dim); font-size:.85rem; margin-top:4px; line-height:1.35; }
+.insights-lead { font-size:.8rem; color:var(--dim); margin:-4px 0 10px; line-height:1.35; }
+.insights-history { display:grid; grid-template-columns:1fr; gap:8px; margin-bottom:8px; }
+@media (min-width:640px) { .insights-history { grid-template-columns:repeat(3,1fr); } }
+.insights-hist-card { background:#fff; border:1px solid var(--border); border-radius:16px; padding:12px 14px; box-shadow:var(--shadow); min-width:0; }
+.insights-hist-card strong { display:block; font-size:1.15rem; color:var(--accent); line-height:1.1; }
+.insights-hist-card .insights-hist-label { display:block; font-size:.68rem; letter-spacing:.04em; text-transform:uppercase; color:#38539A; font-weight:700; margin:4px 0 6px; }
+.insights-hist-card .insights-hist-list { color:var(--dim); font-size:.8rem; line-height:1.4; }
+.insights-note { background:#fff; border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin-bottom:8px; box-shadow:var(--shadow); }
+.insights-note-kicker { font-size:.65rem; letter-spacing:.05em; text-transform:uppercase; color:#38539A; font-weight:700; margin-bottom:4px; }
+.insights-note p { font-size:.9rem; line-height:1.4; }
+.insights-note-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.insights-note-actions .btn { width:auto; padding:8px 12px; margin:0; }
 #home-potd-slot { margin-top:8px; }
 #home-potd-slot .product-tile { margin:0; }
 #chat-composer-holder { display:none; }
@@ -359,6 +371,11 @@ body.in #app { display:flex; }
       <div class="home-title">Your circle today</div>
       <div class="home-kpis" id="home-kpis"></div>
       <div class="home-section-head">
+        <h3>CircleInsights</h3>
+      </div>
+      <p class="insights-lead">History and suggestions from your own circle. People shared with you stay on the People tab.</p>
+      <div id="home-insights"></div>
+      <div class="home-section-head">
         <h3 id="home-followup-title">Follow up</h3>
         <button type="button" onclick="showView('followup')">See all</button>
       </div>
@@ -378,7 +395,7 @@ body.in #app { display:flex; }
         <div class="message bot">Welcome back McKinley</div>
       </div>
       <div id="chat-toolbar">
-        <span id="app-version">Version beta 2.2.8</span>
+        <span id="app-version">Version beta 2.2.9</span>
         <button type="button" class="chat-clear-btn" onclick="clearChatForSession()">Clear chat</button>
       </div>
       <div class="input-area">
@@ -434,8 +451,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.8 = chat Grok credit count note.
-const APP_VERSION = 'beta 2.2.8';
+// Bump x on each PR. beta 2.2.9 = CircleInsights on Home.
+const APP_VERSION = 'beta 2.2.9';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -600,6 +617,7 @@ let currentUser = null;
 let customers = [];
 let activities = [];
 let reminders = [];
+let completedReminders = [];
 let currentView = 'home';
 let myIbo = '';
 let sharesReceived = [];
@@ -888,6 +906,7 @@ async function finalizeReminderComplete(id) {
   }
   await sb.from('reminders').update({ completed: true }).eq('id', id);
   reminders = reminders.filter(x => x.id !== id);
+  completedReminders = [{ ...r, completed: true }].concat(completedReminders.filter(x => x.id !== id));
   await reconcileProtocolReminders();
   refreshFollowUpViews();
 }
@@ -1006,7 +1025,8 @@ async function boot() {
       { id: '1', name: 'Sarah Johnson', phone: '555-0101', email: 'sarah@email.com', preferred: 'Text', how_met: 'School', amway_id: '', last_contact: today(), notes: '', customer_type: 'customer', amway_member: false, created_at: previewMonth },
       { id: '2', name: 'Mike Chen', phone: '555-0144', email: '', preferred: 'Call', how_met: 'Coffee shop', amway_id: '88921', last_contact: addDays(-21), notes: '', customer_type: 'customer', amway_member: true, amway_membership_start: addDays(-60), amway_membership_confirmed_at: addDays(-32), amway_membership_snooze_until: null, created_at: addDays(-60) + 'T12:00:00.000Z' },
       { id: '3', name: 'Wes Jones', phone: '', email: 'wes@email.com', preferred: 'Email', how_met: 'Meeting', amway_id: '', last_contact: addDays(-3), notes: '', customer_type: 'prospect', amway_member: false, created_at: new Date().toISOString() },
-      { id: '4', name: 'Carter Cundiff', phone: '', email: '', preferred: 'Text', how_met: 'Family', amway_id: '', last_contact: addDays(-20), notes: '', customer_type: 'customer', amway_member: false, created_at: addDays(-90) + 'T12:00:00.000Z' }
+      { id: '4', name: 'Carter Cundiff', phone: '', email: '', preferred: 'Text', how_met: 'Family', amway_id: '', last_contact: addDays(-20), notes: '', customer_type: 'customer', amway_member: false, created_at: addDays(-90) + 'T12:00:00.000Z' },
+      { id: '5', name: 'Pat Rivera', phone: '555-0188', email: 'pat@email.com', preferred: 'Text', how_met: 'Gym', amway_id: '', last_contact: addDays(-40), notes: '', customer_type: 'customer', amway_member: false, created_at: addDays(-140) + 'T12:00:00.000Z' }
     ];
     activities = [
       { id: 'a1', customer_id: '1', date: today(), type: 'Call', notes: 'Talked about samples' },
@@ -1014,15 +1034,22 @@ async function boot() {
       { id: 'a2', customer_id: '2', date: addDays(-21), type: 'Text', notes: 'Checked in' },
       { id: 'a6', customer_id: '2', date: addDays(-5), type: 'Purchase', notes: 'Reorder', order_number: '110259366', amount: 204.89, pv: 40.1 },
       { id: 'a3', customer_id: '3', date: addDays(-2), type: 'Email', notes: 'Follow-up on order' },
-      { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' }
+      { id: 'a4', customer_id: '1', date: addDays(-4), type: 'Text', notes: 'Quick check-in' },
+      { id: 'a7', customer_id: '5', date: addDays(-130), type: 'Purchase', notes: 'Nutrilite Daily', order_number: '108100111', amount: 86.40, pv: 22.0 },
+      { id: 'a8', customer_id: '5', date: addDays(-85), type: 'Purchase', notes: 'Nutrilite Daily', order_number: '109200222', amount: 86.40, pv: 22.0 },
+      { id: 'a9', customer_id: '5', date: addDays(-40), type: 'Purchase', notes: 'Nutrilite Daily', order_number: '110300333', amount: 86.40, pv: 22.0 },
+      { id: 'a10', customer_id: '4', date: addDays(-1), type: 'Purchase', notes: 'Family order', order_number: '111768131', amount: 360.44, pv: 87.76 }
     ];
     reminders = [
       { id: 'r1', customer_id: '2', reminder_date: today(), action: 'Check in', completed: false }
     ];
+    completedReminders = [
+      { id: 'r-done-1', customer_id: '1', reminder_date: addDays(-1), action: 'Check in after samples', completed: true }
+    ];
     seedPreviewShares();
     rememberTableColumns('customers', customers);
     rememberTableColumns('activities', activities);
-    rememberTableColumns('reminders', reminders);
+    rememberTableColumns('reminders', reminders.concat(completedReminders));
     document.getElementById('login-screen').style.display = 'none';
     document.body.classList.add('in'); document.getElementById('app').style.display = '';
     renderHelper();
@@ -1051,15 +1078,17 @@ async function boot() {
 
 async function loadData() {
   const uid = currentUser.id;
-  const [c, a, r] = await Promise.all([
+  const [c, a, r, done] = await Promise.all([
     sb.from('customers').select('*').eq('user_id', uid).order('name'),
     sb.from('activities').select('*').eq('user_id', uid).order('date', { ascending: false }),
-    sb.from('reminders').select('*').eq('user_id', uid).eq('completed', false).order('reminder_date')
+    sb.from('reminders').select('*').eq('user_id', uid).eq('completed', false).order('reminder_date'),
+    sb.from('reminders').select('*').eq('user_id', uid).eq('completed', true).order('reminder_date', { ascending: false }).limit(80)
   ]);
   if (c.error) { await addMessage('Could not load customers. Run the SQL setup in Supabase first. ' + c.error.message); }
   customers = c.data || [];
   activities = a.data || [];
   reminders = r.data || [];
+  completedReminders = done.data || [];
   rememberTableColumns('customers', customers);
   rememberTableColumns('activities', activities);
   rememberTableColumns('reminders', reminders);
@@ -1501,6 +1530,244 @@ function followUpReminderCardHtml(r) {
   return `<div class="attention-card" onclick="openCard('${r.customer_id}')"><strong>${esc(c ? c.name : 'Customer')}</strong>${reminderProtocolBadge(r)}<br><span style="color:#b86e00;font-size:.85rem;">${formatDate(r.reminder_date)} · ${esc(r.action || 'Check in')}</span>
     ${actions}</div>`;
 }
+function ownCircleIds() {
+  return new Set(customers.map(c => c.id));
+}
+function ownActivities() {
+  const ids = ownCircleIds();
+  return activities.filter(a => ids.has(a.customer_id));
+}
+function insightsStoreKey() {
+  return 'cc-insights-' + ((currentUser && currentUser.id) || 'anon');
+}
+function readInsightsState() {
+  try {
+    const raw = localStorage.getItem(insightsStoreKey());
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+function writeInsightsState(state) {
+  try { localStorage.setItem(insightsStoreKey(), JSON.stringify(state)); } catch (e) {}
+}
+function insightIsClosed(key) {
+  const state = readInsightsState();
+  return !!(state[key] && (state[key] === 'done' || state[key] === 'reminder'));
+}
+function closeInsight(key, how) {
+  const state = readInsightsState();
+  state[key] = how;
+  writeInsightsState(state);
+}
+function purchaseDatesFor(customerId) {
+  return ownActivities()
+    .filter(a => a.customer_id === customerId && String(a.type || '').toLowerCase() === 'purchase' && a.date)
+    .map(a => a.date)
+    .sort();
+}
+function typicalOrderGapDays(customerId) {
+  const dates = purchaseDatesFor(customerId);
+  if (dates.length < 2) return null;
+  const gaps = [];
+  for (let i = 1; i < dates.length; i++) {
+    const gap = daysBetween(dates[i - 1], dates[i]);
+    if (gap > 0) gaps.push(gap);
+  }
+  if (!gaps.length) return null;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+function lastOwnPurchase(customerId) {
+  return ownActivities()
+    .filter(a => a.customer_id === customerId && String(a.type || '').toLowerCase() === 'purchase' && a.date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+function orderRhythmSignal(c) {
+  const gap = typicalOrderGapDays(c.id);
+  if (!gap || gap < 7) return null;
+  const last = lastPurchaseDate(c.id);
+  if (!last) return null;
+  const elapsed = daysBetween(last, today());
+  const lead = Math.max(5, Math.round(gap * 0.15));
+  if (elapsed < Math.max(1, gap - lead)) return null;
+  return { gap, elapsed, last };
+}
+function offerLineFor(c, rhythm) {
+  const lastBuy = lastOwnPurchase(c.id);
+  const product = productOfDay();
+  if (rhythm && lastBuy) {
+    const what = String(lastBuy.notes || '').trim() || (lastBuy.order_number ? 'order #' + lastBuy.order_number : 'their usual products');
+    return 'Offer a reorder of ' + what + '.';
+  }
+  if (customerTypeOf(c) === 'prospect') return 'Offer samples of ' + product.name + '.';
+  if (lastBuy && lastBuy.notes) return 'Ask how ' + lastBuy.notes + ' is working, and offer a reorder if they need it.';
+  return 'Offer ' + product.name + '.';
+}
+function preferredActivityType(c) {
+  const p = String((c && c.preferred) || '').toLowerCase();
+  if (p === 'call') return 'Call';
+  if (p === 'email') return 'Email';
+  if (p === 'meeting') return 'Meeting';
+  if (p === 'text') return 'Text';
+  return 'Follow-up';
+}
+function weeklyInsightsHistory() {
+  const week = weekBounds('this');
+  const end = today() < week.end ? today() : week.end;
+  const ids = ownCircleIds();
+  const acts = ownActivities();
+  const contacts = [];
+  const seen = new Set();
+  acts.filter(a => a.date && a.date >= week.start && a.date <= end && OUTREACH_TYPES.has(a.type))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .forEach(a => {
+      if (seen.has(a.customer_id)) return;
+      const person = customerById(a.customer_id);
+      if (!person) return;
+      seen.add(a.customer_id);
+      contacts.push({ person, date: a.date, detail: a.type });
+    });
+  const finished = [];
+  completedReminders.filter(r => ids.has(r.customer_id)).forEach(r => {
+    const stamp = String(r.reminder_date || r.created_at || '').slice(0, 10);
+    if (stamp && (stamp < addDays(-6) || stamp > end)) return;
+    const person = customerById(r.customer_id);
+    if (!person) return;
+    finished.push({ person, date: stamp || today(), detail: r.action || 'Follow-up' });
+  });
+  acts.filter(a => a.date && a.date >= week.start && a.date <= end && a.type === 'Follow-up').forEach(a => {
+    const person = customerById(a.customer_id);
+    if (!person) return;
+    if (finished.some(row => row.person.id === person.id && row.date === a.date)) return;
+    finished.push({ person, date: a.date, detail: a.notes || 'Follow-up' });
+  });
+  const orders = acts.filter(a => a.date && a.date >= week.start && a.date <= end && String(a.type || '').toLowerCase() === 'purchase')
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(a => {
+      const person = customerById(a.customer_id);
+      return person ? { person, date: a.date, detail: purchaseLine(a) } : null;
+    })
+    .filter(Boolean);
+  return { week, contacts, finished, orders };
+}
+function circleInsightSuggestions() {
+  const openIds = reminderCustomerIds();
+  const contactedToday = new Set(ownActivities().filter(a => a.date === today() && OUTREACH_TYPES.has(a.type)).map(a => a.customer_id));
+  const notes = [];
+  const used = new Set();
+  customers.forEach(c => {
+    const rhythm = orderRhythmSignal(c);
+    if (!rhythm) return;
+    const key = 'rhythm:' + c.id;
+    if (insightIsClosed(key) || contactedToday.has(c.id)) return;
+    used.add(c.id);
+    notes.push({
+      key,
+      customer: c,
+      kind: 'Order rhythm',
+      action: 'Reach out about a reorder',
+      text: 'Reach out to ' + c.name + '. They usually order about every ' + rhythm.gap + ' days, and it has been ' + rhythm.elapsed + ' days since the last order. ' + offerLineFor(c, rhythm)
+    });
+  });
+  staleCustomers().forEach(c => {
+    if (used.has(c.id) || contactedToday.has(c.id) || openIds.has(c.id)) return;
+    const key = 'quiet:' + c.id;
+    if (insightIsClosed(key)) return;
+    used.add(c.id);
+    const last = c.last_contact ? (' Last contact was ' + formatDate(c.last_contact) + '.') : ' You have not logged a contact yet.';
+    notes.push({
+      key,
+      customer: c,
+      kind: 'Who to contact',
+      action: 'Check in',
+      text: 'Reach out to ' + c.name + '.' + last + ' ' + offerLineFor(c, null)
+    });
+  });
+  customers.filter(c => customerTypeOf(c) === 'prospect' && !lastOutreachForCustomer(c.id)).forEach(c => {
+    if (used.has(c.id) || contactedToday.has(c.id) || openIds.has(c.id)) return;
+    const key = 'prospect:' + c.id;
+    if (insightIsClosed(key)) return;
+    used.add(c.id);
+    notes.push({
+      key,
+      customer: c,
+      kind: 'Who to contact',
+      action: 'Follow up',
+      text: 'Reach out to ' + c.name + '. They are a prospect with no outreach logged yet. ' + offerLineFor(c, null)
+    });
+  });
+  return notes.slice(0, 8);
+}
+function insightsHistoryCardHtml(label, rows, empty) {
+  const list = rows.length
+    ? rows.slice(0, 4).map(row => esc(row.person.name) + ' · ' + esc(formatDate(row.date))).join('<br>')
+    : esc(empty);
+  return `<div class="insights-hist-card"><strong>${rows.length}</strong><span class="insights-hist-label">${esc(label)}</span><div class="insights-hist-list">${list}</div></div>`;
+}
+function insightNoteHtml(note) {
+  return `<div class="insights-note" data-insight="${escAttr(note.key)}">
+    <div class="insights-note-kicker">${esc(note.kind)}</div>
+    <p>${esc(note.text)}</p>
+    <div class="insights-note-actions">
+      <button type="button" class="btn ghost" onclick="insightToReminder('${escAttr(note.key)}')">Turn into reminder</button>
+      <button type="button" class="btn" onclick="insightMarkDone('${escAttr(note.key)}')">Mark done</button>
+    </div>
+  </div>`;
+}
+function renderCircleInsights() {
+  const root = document.getElementById('home-insights');
+  if (!root) return;
+  const history = weeklyInsightsHistory();
+  const notes = circleInsightSuggestions();
+  root.innerHTML = `
+    <div class="home-section-head"><h3>History this week</h3></div>
+    <div class="insights-history">
+      ${insightsHistoryCardHtml('Weekly contacts', history.contacts, 'No contacts logged this week.')}
+      ${insightsHistoryCardHtml('Finished follow-ups', history.finished, 'No finished follow-ups this week.')}
+      ${insightsHistoryCardHtml('Orders', history.orders, 'No orders logged this week.')}
+    </div>
+    <div class="home-section-head"><h3>Suggestions</h3></div>
+    ${notes.length ? notes.map(insightNoteHtml).join('') : '<div class="empty" style="padding:20px 12px;">No suggestions from your circle right now.</div>'}
+  `;
+}
+function findInsightNote(key) {
+  return circleInsightSuggestions().find(n => n.key === key) || null;
+}
+async function insightToReminder(key) {
+  const note = findInsightNote(key);
+  if (!note) return;
+  const person = customerById(note.customer.id);
+  if (!person) return;
+  const { data, error } = await insertRow('reminders', {
+    user_id: currentUser.id,
+    customer_id: person.id,
+    reminder_date: today(),
+    action: note.action || 'Check in',
+    source: 'manual',
+    protocol_step: null,
+    completed: false
+  });
+  if (error) { alert('Could not save reminder: ' + error.message); return; }
+  reminders.push(data);
+  closeInsight(key, 'reminder');
+  refreshFollowUpViews();
+}
+async function insightMarkDone(key) {
+  const note = findInsightNote(key);
+  if (!note) return;
+  const person = customerById(note.customer.id);
+  if (!person) return;
+  const type = preferredActivityType(person);
+  const row = { user_id: currentUser.id, customer_id: person.id, date: today(), type, notes: note.text };
+  const { data, error } = await insertRow('activities', row);
+  if (error) { alert('Could not log activity: ' + error.message); return; }
+  activities.unshift(data);
+  closeInsight(key, 'done');
+  await applyActivityCustomerUpdates(person, type, data.date);
+  if (currentView === 'home') renderHome();
+}
 function renderHome() {
   paintHomeGreeting();
   const stats = homeKpiStats();
@@ -1527,6 +1794,7 @@ function renderHome() {
         ${homeKpiTile(stats.membersNewMonth, 'New', tips.mNew)}
       </div>`;
   }
+  renderCircleInsights();
   const title = document.getElementById('home-followup-title');
   if (title) title.textContent = stats.openCount ? `Follow up · ${stats.openCount} need you` : 'Follow up';
   const list = document.getElementById('home-followup-list');
@@ -4665,7 +4933,7 @@ function tipsWorkflowBody(step) {
   }
   if (step === 2) {
     const rows = [
-      ['Home', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>', 'Stats, follow-ups, and recent activity.'],
+      ['Home', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>', 'Stats, CircleInsights, follow-ups, and recent activity.'],
       ['People', tipsPeopleIcon(), 'Everyone in your circle. Tap a name, or Import to add customers.'],
       ['Follow up', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>', 'Reminders that are due, and people going quiet.'],
       ['Uploads', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>', 'Save purchases from an Amway orders screenshot.'],
