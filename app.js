@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.10 = security fixes.
-const APP_VERSION = 'beta 2.2.10';
+// Bump x on each PR. beta 2.2.11 = CircleInsights history tiles.
+const APP_VERSION = 'beta 2.2.11';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -1313,11 +1313,8 @@ function circleInsightSuggestions() {
   });
   return notes.slice(0, 8);
 }
-function insightsHistoryCardHtml(label, rows, empty) {
-  const list = rows.length
-    ? rows.slice(0, 4).map(row => esc(row.person.name) + ' · ' + esc(formatDate(row.date))).join('<br>')
-    : esc(empty);
-  return `<div class="insights-hist-card"><strong>${rows.length}</strong><span class="insights-hist-label">${esc(label)}</span><div class="insights-hist-list">${list}</div></div>`;
+function insightsHistoryCardHtml(label, rows) {
+  return `<div class="home-kpi-tile"><strong>${rows.length}</strong><span class="kpi-label">${esc(label)}</span></div>`;
 }
 function insightNoteHtml(note) {
   return `<div class="insights-note" data-insight="${escAttr(note.key)}">
@@ -1337,9 +1334,11 @@ function renderCircleInsights() {
   root.innerHTML = `
     <div class="home-section-head"><h3>History this week</h3></div>
     <div class="insights-history">
-      ${insightsHistoryCardHtml('Weekly contacts', history.contacts, 'No contacts logged this week.')}
-      ${insightsHistoryCardHtml('Finished follow-ups', history.finished, 'No finished follow-ups this week.')}
-      ${insightsHistoryCardHtml('Orders', history.orders, 'No orders logged this week.')}
+      <div class="home-kpi-grid">
+        ${insightsHistoryCardHtml('Weekly contacts', history.contacts)}
+        ${insightsHistoryCardHtml('Finished follow-ups', history.finished)}
+        ${insightsHistoryCardHtml('Orders', history.orders)}
+      </div>
     </div>
     <div class="home-section-head"><h3>Suggestions</h3></div>
     ${notes.length ? notes.map(insightNoteHtml).join('') : '<div class="empty" style="padding:20px 12px;">No suggestions from your circle right now.</div>'}
