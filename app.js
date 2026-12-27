@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.13 = History this week new prospects, customer contacts, orders.
-const APP_VERSION = 'beta 2.2.13';
+// Bump x on each PR. beta 2.2.14 = This Month and This Week Home headers.
+const APP_VERSION = 'beta 2.2.14';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
@@ -1307,7 +1307,7 @@ function renderCircleInsights() {
   const history = weeklyInsightsHistory();
   const notes = circleInsightSuggestions();
   root.innerHTML = `
-    <div class="home-section-head"><h3>History this week</h3></div>
+    <div class="home-section-head"><h3>This Week</h3></div>
     <div class="insights-history">
       <div class="home-kpi-grid">
         ${insightsHistoryCardHtml('New Prospects', history.newProspects)}
