@@ -5,8 +5,8 @@ const IS_PROD = CC_ENV === 'production';
 const SUPABASE_URL = CC.supabaseUrl || 'https://igfzsivcupfcigzrmltw.supabase.co';
 const SUPABASE_ANON_KEY = CC.supabaseAnonKey || 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4';
 const DEV_PROJECT_REF = CC.projectRef || 'igfzsivcupfcigzrmltw';
-// Bump x on each PR. beta 2.2.11 = CircleInsights history tiles.
-const APP_VERSION = 'beta 2.2.11';
+// Bump x on each PR. beta 2.2.12 = drop CircleInsights header and lead.
+const APP_VERSION = 'beta 2.2.12';
 
 function applyEnvironmentChrome() {
   const ver = document.getElementById('app-version');
