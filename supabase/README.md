@@ -6,6 +6,8 @@ Apply [`migrations/20261112000000_shared_circle_read.sql`](migrations/2026111200
 
 Apply [`migrations/20261222034604_shared_circle_permissions.sql`](migrations/20261222034604_shared_circle_permissions.sql) so each share is **view only** or **allow logging**. Existing shares become view only. Recipients cannot edit or delete the owner's customers. Anonymous callers cannot read shares or customers.
 
+Apply [`migrations/20261231120000_phase0_assessment_module.sql`](migrations/20261231120000_phase0_assessment_module.sql) for the v3 **Health Interest assessment** module (types, versions, submissions, profile tokens). Then deploy edge functions `assessment-public` and `submit-assessment`. See [`docs/PHASE0_DEPLOY.md`](../docs/PHASE0_DEPLOY.md).
+
 Apply [`migrations/20261123120000_customer_outreach_protocols.sql`](migrations/20261123120000_customer_outreach_protocols.sql) for per-customer outreach protocols and protocol reminders on **Follow up**. If saving a customer (for example toggling **Amway member**) errors with `Could not find the 'outreach_protocol' column`, this migration has not been applied — run that file now, then reload the app. CustomerCircle 2.0.9 still saves the rest of the customer row without that column.
 
 Apply [`migrations/20261205120000_customer_type_amway_membership.sql`](migrations/20261205120000_customer_type_amway_membership.sql) for **customer type** (prospect/customer), **Amway member** fields, membership confirmation/snooze, and `created_at` on customers (Home KPIs).

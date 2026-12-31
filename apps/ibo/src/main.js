@@ -1,0 +1,276 @@
+import { createClient } from '@supabase/supabase-js';
+
+const CC = window.CC_CONFIG || {};
+const sb = createClient(CC.supabaseUrl, CC.supabaseAnonKey);
+
+const PERSONA_LABELS = {
+  already_investing: 'Already investing',
+  ready_to_start: 'Ready to start',
+  casual_interest: 'Casual interest',
+  not_ready: 'Not ready',
+};
+
+let user = null;
+let profile = null;
+let route = 'loading';
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+}
+
+function assessmentUrl(token) {
+  const base = CC.assessmentPublicBase || `${location.origin}/../assess/dist/index.html`;
+  if (base.includes('index.html')) {
+    return `${base.replace(/index\.html.*$/, '')}index.html#/r/${token}`;
+  }
+  return `${base.replace(/\/$/, '')}/r/${token}`;
+}
+
+/** Share link for prospects — use assess app URL configured at deploy time */
+function shareLink(token) {
+  if (CC.assessmentShareBase) {
+    return `${CC.assessmentShareBase.replace(/\/$/, '')}/r/${token}`;
+  }
+  return `https://YOUR-ASSESS-HOST/r/${token}`;
+}
+
+async function ensureProfile() {
+  const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  profile = data;
+  if (!profile) {
+    await sb.from('profiles').insert({ id: user.id });
+    const { data: again } = await sb.from('profiles').select('*').eq('id', user.id).single();
+    profile = again;
+  }
+}
+
+function needsOnboarding() {
+  return !profile?.onboarding_complete || !profile?.first_name?.trim() || !profile?.amway_id?.trim();
+}
+
+async function signInGoogle() {
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.href.split('#')[0] },
+  });
+  if (error) alert(error.message);
+}
+
+async function saveOnboarding(form) {
+  const { error } = await sb
+    .from('profiles')
+    .update({
+      first_name: form.first_name,
+      last_name: form.last_name || null,
+      amway_id: form.amway_id,
+      onboarding_complete: true,
+    })
+    .eq('id', user.id);
+  if (error) {
+    if (error.message?.includes('unique') || error.code === '23505') {
+      throw new Error('That Amway IBO number is already linked to another account.');
+    }
+    throw error;
+  }
+  await ensureProfile();
+}
+
+async function loadLeads() {
+  const { data: subs } = await sb
+    .from('assessment_submissions')
+    .select('id, persona, created_at, is_update, ibo_seen_at, customer_id, customers(id, name, email, phone, latest_persona)')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  return subs || [];
+}
+
+async function loadLeadDetail(customerId) {
+  const { data: customer } = await sb.from('customers').select('*').eq('id', customerId).single();
+  const { data: subs } = await sb
+    .from('assessment_submissions')
+    .select('*')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false });
+  const unseen = (subs || []).filter((s) => !s.ibo_seen_at);
+  for (const s of unseen) {
+    await sb.from('assessment_submissions').update({ ibo_seen_at: new Date().toISOString() }).eq('id', s.id);
+  }
+  return { customer, subs: subs || [] };
+}
+
+function renderLogin(root) {
+  root.innerHTML = `
+    <header><h1>CustomerCircle</h1></header>
+    <main>
+      <p class="lead" style="margin:16px 0 20px;">Sign in to manage assessment leads and share your wellness link.</p>
+      <button type="button" class="btn block" id="google-btn">Sign in with Google</button>
+    </main>
+  `;
+  document.getElementById('google-btn').onclick = signInGoogle;
+}
+
+function renderOnboarding(root) {
+  root.innerHTML = `
+    <header><h1>Your profile</h1></header>
+    <main>
+      <p class="lead" style="margin-bottom:16px;">Set up your assessment link. Your Amway IBO number is self-attested and must be unique.</p>
+      <label>First name</label>
+      <input class="field" id="f-first" value="${esc(profile?.first_name || '')}" />
+      <label>Last name</label>
+      <input class="field" id="f-last" value="${esc(profile?.last_name || '')}" />
+      <label>Amway IBO number</label>
+      <input class="field" id="f-amway" value="${esc(profile?.amway_id || '')}" />
+      <label style="display:flex;align-items:center;gap:8px;margin:12px 0;">
+        <input type="checkbox" id="f-attest" /> I confirm this is my Amway IBO number.
+      </label>
+      <button type="button" class="btn block" id="save-prof">Continue</button>
+      <p id="ob-err" class="lead" style="color:#c00;margin-top:8px;"></p>
+    </main>
+  `;
+  document.getElementById('save-prof').onclick = async () => {
+    const err = document.getElementById('ob-err');
+    err.textContent = '';
+    if (!document.getElementById('f-attest').checked) {
+      err.textContent = 'Please confirm your IBO number.';
+      return;
+    }
+    try {
+      await saveOnboarding({
+        first_name: document.getElementById('f-first').value.trim(),
+        last_name: document.getElementById('f-last').value.trim(),
+        amway_id: document.getElementById('f-amway').value.trim(),
+      });
+      route = 'home';
+      render();
+    } catch (e) {
+      err.textContent = e.message || 'Could not save.';
+    }
+  };
+}
+
+async function renderHome(root) {
+  const leads = await loadLeads();
+  const unread = leads.filter((l) => !l.ibo_seen_at).length;
+  const token = profile?.assessment_public_token;
+  const link = token ? shareLink(token) : '—';
+
+  root.innerHTML = `
+    <header><h1>CustomerCircle</h1></header>
+    <main>
+      <div class="card">
+        <strong>Share your assessment</strong>
+        <p class="lead" style="margin-top:6px;">Health interest · v1</p>
+        <div class="link-box" id="share-link">${esc(link)}</div>
+        <button type="button" class="btn block" id="copy-link">Copy link</button>
+      </div>
+      <h2>Leads ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>
+      ${
+        leads.length
+          ? leads
+              .map((l) => {
+                const c = l.customers;
+                const name = c?.name || 'Prospect';
+                const p = PERSONA_LABELS[l.persona] || l.persona;
+                const un = !l.ibo_seen_at ? ' unread' : '';
+                return `<a class="row card${un}" href="#lead/${c?.id || l.customer_id}" data-cid="${c?.id || l.customer_id}">
+                  <strong>${esc(name)}</strong> <span class="badge">${esc(p)}</span>
+                  <p class="lead">${new Date(l.created_at).toLocaleString()}${l.is_update ? ' · updated' : ''}</p>
+                </a>`;
+              })
+              .join('')
+          : '<p class="lead">No assessments yet. Share your link to get started.</p>'
+      }
+      <button type="button" class="btn block" id="sign-out" style="margin-top:24px;background:#e8ecf7;color:var(--accent);">Sign out</button>
+    </main>
+  `;
+  document.getElementById('copy-link').onclick = () => {
+    navigator.clipboard.writeText(link);
+  };
+  document.getElementById('sign-out').onclick = () => sb.auth.signOut();
+  root.querySelectorAll('a.row').forEach((a) => {
+    a.onclick = (e) => {
+      e.preventDefault();
+      route = `lead:${a.dataset.cid}`;
+      render();
+    };
+  });
+}
+
+async function renderLead(root, customerId) {
+  const { customer, subs } = await loadLeadDetail(customerId);
+  const latest = subs[0];
+  const talk = {
+    already_investing: 'Open with partnership and depth—they invest heavily already.',
+    ready_to_start: 'Offer a simple structured plan; they want guidance.',
+    casual_interest: 'Lead with value and starter options.',
+    not_ready: 'Nurture only; education, no pressure.',
+  };
+  root.innerHTML = `
+    <header><h1><a href="#" id="back" style="color:var(--accent);text-decoration:none;">← Leads</a></h1></header>
+    <main>
+      <div class="card">
+        <h2 style="margin:0 0 8px;">${esc(customer.name)}</h2>
+        <p class="lead">${esc(customer.phone || '')} ${customer.email ? '· ' + esc(customer.email) : ''}</p>
+        ${
+          latest
+            ? `<p style="margin-top:10px;"><span class="badge">${esc(PERSONA_LABELS[latest.persona] || latest.persona)}</span></p>
+        <p class="lead" style="margin-top:8px;">${esc(talk[latest.persona] || '')}</p>`
+            : ''
+        }
+        <p style="margin-top:14px;">
+          ${customer.phone ? `<a class="btn" href="tel:${esc(customer.phone)}">Call</a> ` : ''}
+          ${customer.phone ? `<a class="btn" href="sms:${esc(customer.phone)}">Text</a> ` : ''}
+          ${customer.email ? `<a class="btn" href="mailto:${esc(customer.email)}">Email</a>` : ''}
+        </p>
+      </div>
+      <h2>Submission history</h2>
+      ${subs
+        .map(
+          (s) => `<div class="card">
+        <span class="badge">${esc(PERSONA_LABELS[s.persona] || s.persona)}</span>
+        <p class="lead">${new Date(s.created_at).toLocaleString()}</p>
+      </div>`,
+        )
+        .join('')}
+    </main>
+  `;
+  document.getElementById('back').onclick = (e) => {
+    e.preventDefault();
+    route = 'home';
+    render();
+  };
+}
+
+async function render() {
+  const root = document.getElementById('app');
+  if (route === 'loading') {
+    root.innerHTML = '<main><p class="lead">Loading…</p></main>';
+    return;
+  }
+  if (!user) return renderLogin(root);
+  if (needsOnboarding()) return renderOnboarding(root);
+  if (route.startsWith('lead:')) return renderLead(root, route.slice(5));
+  return renderHome(root);
+}
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  user = session?.user || null;
+  if (user) {
+    await ensureProfile();
+    if (needsOnboarding()) route = 'onboarding';
+    else route = 'home';
+  } else route = 'login';
+  await render();
+}
+
+sb.auth.onAuthStateChange(async (_ev, session) => {
+  user = session?.user || null;
+  if (user) {
+    await ensureProfile();
+    route = needsOnboarding() ? 'onboarding' : 'home';
+  } else route = 'login';
+  await render();
+});
+
+boot();
