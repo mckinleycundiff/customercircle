@@ -1,7 +1,7 @@
 window.CC_CONFIG = {
-  env: 'production',
-  label: 'Production',
-  projectRef: 'ntaxjovmhubxmhhvwlrv',
-  supabaseUrl: 'https://ntaxjovmhubxmhhvwlrv.supabase.co',
-  supabaseAnonKey: 'sb_publishable_Nu2CVgzJEexzqJ3FTBC3QA_ft6D7yXF',
+  env: 'development',
+  label: 'Development',
+  projectRef: 'igfzsivcupfcigzrmltw',
+  supabaseUrl: 'https://igfzsivcupfcigzrmltw.supabase.co',
+  supabaseAnonKey: 'sb_publishable_m6SeJ_f2BPMUvGdR80xyow_zOvMFCp4',
 };

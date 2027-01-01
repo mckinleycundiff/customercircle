@@ -1,4 +1,6 @@
 node_modules/
 apps/*/dist/
+apps/grok-prod-*/dist/
+apps/grok-prod-*/node_modules/
 supabase/.temp/
 apps/*/public/config.production.js
