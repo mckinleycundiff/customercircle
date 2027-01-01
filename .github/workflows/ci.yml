@@ -43,3 +43,10 @@ jobs:
           cache-dependency-path: apps/ibo/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  ci:
+    name: CI
+    needs: [build-assess, build-ibo]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "assess and ibo builds passed"

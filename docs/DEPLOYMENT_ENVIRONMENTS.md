@@ -26,14 +26,11 @@ Smoke test on:
 
 ## Production gates (checks + approvals)
 
-### 1. GitHub: branch protection on `main` (one-time setup)
+### 1. GitHub: branch ruleset on `main` (one-time setup)
 
-In GitHub → **Settings → Branches → Branch protection** for `main`:
+Step-by-step (rulesets UI): **[GITHUB_ONE_TIME_SETUP.md § Step 2](./GITHUB_ONE_TIME_SETUP.md#step-2--protect-main-branch-ruleset)**.
 
-- Require a pull request before merging
-- Require approvals (at least **1**)
-- Require status checks: **Build assess**, **Build ibo**
-- Do not allow bypassing for admins (optional but recommended)
+Summary: **Active** ruleset on `main` → require PR → require status checks **Build assess** + **Build ibo** (strict / up to date) → block force pushes.
 
 ### 2. GitHub: `production` environment (one-time setup)
 
