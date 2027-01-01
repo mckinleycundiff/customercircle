@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { getBuildLabel } from '../../scripts/vite-build-label.mjs';
+import { getBuildLabel } from './vite-build-label.mjs';
 
 const buildId = getBuildLabel();
 
