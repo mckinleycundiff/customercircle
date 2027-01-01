@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { formatAnswersForDisplay } from '../../shared/format-answers.js';
+import { formatAnswersForDisplay } from './format-answers.js';
 
 const CC = window.CC_CONFIG || {};
 const sb = createClient(CC.supabaseUrl, CC.supabaseAnonKey);
