@@ -1,3 +1,4 @@
 node_modules/
 apps/*/dist/
 supabase/.temp/
+apps/*/public/config.production.js

@@ -1,5 +1,7 @@
 # Phase 0 → Production checklist
 
+**Process:** Dev QA uses auto-publish on Grok; production uses approvals and manual publish. See [DEPLOYMENT_ENVIRONMENTS.md](./DEPLOYMENT_ENVIRONMENTS.md).
+
 Dev is working at **wellness-check** + **customercircle** on Grok Build with project `igfzsivcupfcigzrmltw`.
 
 ## 1. Create production Supabase project

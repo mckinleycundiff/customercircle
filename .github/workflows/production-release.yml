@@ -1,0 +1,48 @@
+# Production: manual gate with GitHub Environment approval (not auto-publish).
+# Dev Grok apps (auto-publish ON) stay on development config.js for QA.
+name: Production release gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      dev_smoke_ok:
+        description: "Dev smoke test passed on wellness-check + customercircle (QA)"
+        type: boolean
+        required: true
+      prod_supabase_ready:
+        description: "Prod Supabase migrations + edge functions are deployed"
+        type: boolean
+        required: true
+
+jobs:
+  validate:
+    name: Validate builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Clean production build check
+        run: bash scripts/validate-release.sh
+
+  approve-production:
+    name: Approve production publish
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Release checklist
+        run: |
+          cat <<'EOF'
+          Production gate passed. Complete these steps outside GitHub (manual publish):
+
+          1. Copy apps/*/public/config.production.js → config.js (prod Supabase + prod Grok URLs).
+          2. Run scripts/validate-release.sh locally.
+          3. Commit only if you use a release branch; otherwise publish without committing prod secrets.
+          4. Grok Build: publish PRODUCTION apps with Auto-Publish OFF (confirm each deploy).
+          5. Supabase Auth: prod redirect URLs for production Grok hosts.
+          6. Post-publish smoke test on production URLs.
+
+          See docs/DEPLOYMENT_ENVIRONMENTS.md
+          EOF
