@@ -116,7 +116,7 @@ Click **Create** or **Save changes** at the bottom.
 
 **Dev / QA (unchanged):**
 
-- [customercircle.apps.grok.bot](https://customercircle.apps.grok.bot) — keep **Auto-Publish ON**.
+- [customercircle-dev.apps.grok.bot](https://customercircle-dev.apps.grok.bot) — keep **Auto-Publish ON**.
 - [wellness-check.apps.grok.bot](https://wellness-check.apps.grok.bot) — same for QA.
 
 **Production (when you create prod apps later):**
