@@ -1,27 +1,37 @@
 # Phase 1 — Notify & engage
 
-**Goal:** IBOs get timely alerts when prospects complete (or re-take) an assessment, then reminder/nurture hooks.
+**Goal:** IBOs get timely alerts when prospects complete (or re-take) an assessment.
 
-## Milestones
+See also [VERSIONING.md](./VERSIONING.md).
 
-### 1.0 (this sprint) — Dev/prod UX
-- [x] DEV banner on non-production `config.js` (`env !== 'production'`).
-- [x] Subtle `v1.0.0` build label from `package.json` on IBO + assess.
+## Done
 
-### 1.1 — Device registration (Android-first)
-- Capacitor shell for `apps/ibo` (dev track first).
-- Firebase Cloud Messaging (FCM) project + `google-services.json`.
-- Table `push_tokens` (migration `20260103200000_phase1_push_tokens.sql`).
-- IBO UI: “Enable notifications” after sign-in (Android); store token in Supabase.
+- [x] DEV banner + semver footer (`package.json`, lockstep ibo + assess).
+- [x] Dev QA build id (`v1.0.0 · PR35`) — see VERSIONING.md.
+- [x] `push_tokens` table + `profiles.push_notify_assessment` (migration `20260103200000_phase1_push_tokens.sql`).
+- [x] IBO **Notifications** card: opt-in toggle + dev FCM test token field.
+- [x] `submit-assessment` calls shared `notifyAssessmentSubmission` (FCM when configured).
 
-### 1.2 — New assessment push
-- Edge function or DB trigger on `assessment_submissions` insert → queue push to `owner_id`.
-- Payload: prospect name + persona (no PII in notification title when device locked).
-- Respect: user opt-out flag on `profiles`.
+## Configure FCM (dev / prod)
 
-### 1.3 — Reminders (later in Phase 1)
-- Follow-up reminders tied to leads (persona-based nurture cadence).
-- Web Push (optional) for dev/IBO on desktop; iOS remains limited without App Store build.
+1. Create a Firebase project → Cloud Messaging → **Server key** (legacy) or migrate to HTTP v1 later.
+2. In Supabase project → Edge Functions → Secrets: `FCM_SERVER_KEY`.
+3. Redeploy `submit-assessment`.
+4. On dev IBO, expand **Dev QA — register FCM test token**, paste an Android/FCM token, complete a test assessment.
+
+Without `FCM_SERVER_KEY`, submissions still work; the function logs `push notify skipped`.
+
+## Next
+
+### 1.1 — Capacitor Android shell
+- `apps/ibo` wrapped with Capacitor; `@capacitor/push-notifications` registers token → `push_tokens` via same client upsert.
+
+### 1.2 — Production hardening
+- FCM HTTP v1 + service account secret.
+- Token cleanup on invalid FCM responses.
+
+### 1.3 — Reminders
+- Scheduled follow-ups by persona (later).
 
 ## Environments
 
@@ -29,10 +39,3 @@
 |-----|-----|------|
 | IBO | customercircle-dev | customercircle |
 | Assess | wellness-check-dev | wellness-check |
-
-Bump **`version`** in `apps/ibo/package.json` and `apps/assess/package.json` when shipping user-visible releases; Grok prod folders copy from `apps/ibo` / `apps/assess` before publish.
-
-## Not in Phase 1
-
-- Full legacy CRM port from GitHub Pages.
-- iOS App Store binary (PWA + Android Capacitor first).

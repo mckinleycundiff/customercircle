@@ -143,6 +143,27 @@ main { padding: 16px; max-width: 560px; margin: 0 auto; }
   text-align: center;
 }
 .btn.block { display: block; width: 100%; margin-top: 8px; }
+.btn.secondary { background: #e8ecf7; color: var(--accent); }
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: var(--text);
+  margin-top: 8px;
+  cursor: pointer;
+}
+.check-row input { margin-top: 3px; }
+.qa-push { margin-top: 12px; font-size: 0.85rem; }
+.qa-push summary { cursor: pointer; color: var(--dim); }
+.qa-push .input {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
 .field { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 10px; font-size: 1rem; }
 label { font-size: 0.85rem; color: var(--dim); display: block; margin-bottom: 4px; }
 .badge {

@@ -5,7 +5,8 @@ import {
   formatAnswersForDisplay,
   scoreAssessment,
   type Question,
-} from './_shared/assessment-score.ts';
+} from '../_shared/assessment-score.ts';
+import { notifyAssessmentSubmission } from '../_shared/push-notify.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -178,6 +179,17 @@ Deno.serve(async (req) => {
     questions as { id: string; type: string; prompt: string; options?: { id: string; label: string }[] }[],
     answers as Record<string, unknown>,
   );
+
+  try {
+    await notifyAssessmentSubmission(admin, {
+      ownerId,
+      prospectName: firstName,
+      personaLabel: PERSONA_LABELS[persona],
+      isUpdate,
+    });
+  } catch (e) {
+    console.error('push notify error', e);
+  }
 
   return json({
     persona,
