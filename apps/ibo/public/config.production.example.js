@@ -8,5 +8,5 @@ window.CC_CONFIG = {
   projectRef: 'YOUR_PROD_PROJECT_REF',
   supabaseUrl: 'https://YOUR_PROD_PROJECT_REF.supabase.co',
   supabaseAnonKey: 'YOUR_PROD_ANON_KEY',
-  assessmentShareBase: 'https://YOUR-PROD-ASSESS-HOST.apps.grok.bot',
+  assessmentShareBase: 'https://wellness-check.apps.grok.bot',
 };

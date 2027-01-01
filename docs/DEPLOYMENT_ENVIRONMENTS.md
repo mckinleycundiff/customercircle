@@ -7,7 +7,7 @@
 | Purpose | Fast iteration, agent auto-publish, internal testing | Real IBOs and prospects |
 | Supabase | `igfzsivcupfcigzrmltw` (dev) | Separate prod project |
 | App config in repo | `apps/*/public/config.js` (`env: development`) | Local `config.production.js` → swap at publish time (not committed) |
-| Grok Build | **wellness-check**, **customercircle** | Separate slugs or same slugs with **Auto-Publish OFF** |
+| Grok Build | **wellness-check** (dev assess), **customercircle-dev** (dev IBO) | **wellness-check**, **customercircle** (prod assess + IBO) |
 | Publish path | Auto-publish ON for QA | Manual confirm after gates |
 
 Keep **Auto-Publish enabled** only on the **dev** Grok apps used for QA. Production apps should require an explicit **Publish** confirmation in Grok Build.
@@ -21,8 +21,8 @@ Keep **Auto-Publish enabled** only on the **dev** Grok apps used for QA. Product
 
 Smoke test on:
 
-- https://wellness-check.apps.grok.bot
-- https://customercircle.apps.grok.bot
+- https://wellness-check.apps.grok.bot (assess — rename to `wellness-check-dev` when prod assess ships)
+- https://customercircle-dev.apps.grok.bot (IBO)
 
 ## Production gates (checks + approvals)
 
