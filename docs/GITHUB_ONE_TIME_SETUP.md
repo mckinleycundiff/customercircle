@@ -25,18 +25,85 @@ After merge, confirm **Actions** shows **Production release gate** alongside **C
 
 ---
 
-## Step 2 — Protect `main`
+## Step 2 — Protect `main` (branch ruleset)
 
-1. Open [Branch protection rules](https://github.com/mckinleycundiff/customercircle/settings/rules) (or **Settings → Branches → Add rule**).
-2. Branch name pattern: `main`.
-3. Enable:
-   - **Require a pull request before merging**
-     - **Require approvals**: 1
-   - **Require status checks to pass before merging**
-     - Search and select: **Build assess** and **Build ibo** (appear after CI has run at least once on a PR).
-   - Recommended: **Require branches to be up to date before merging**
-   - Recommended: **Do not allow bypassing the above settings**
-4. Save.
+GitHub uses **rulesets** (not the old “Add classic branch protection rule” screen). Start here:
+
+[Create new branch ruleset](https://github.com/mckinleycundiff/customercircle/settings/rules/new?target=branch&enforcement=active)
+
+If you already opened the form with **enforcement=disabled**, change **Enforcement status** to **Active** before you save — a disabled ruleset does nothing.
+
+### A. Ruleset identity
+
+1. **Ruleset name:** `Protect main` (any label is fine).
+2. **Enforcement status:** **Active**.
+
+### B. Target branches
+
+Under **Target branches** → **Add target** → **Include by pattern** (or “Branch name pattern”):
+
+1. Pattern: `main`  
+   — or choose **Default branch** if that option is offered and your default is `main`.
+
+Leave **Exclude** empty unless you have a reason to skip a branch.
+
+### C. Branch rules (expand each section you enable)
+
+Turn **on** these rules in the list (exact labels may vary slightly):
+
+#### 1. Restrict deletions
+
+Prevents deleting `main` by accident.
+
+#### 2. Require a pull request before merging
+
+Open its **sub-options**:
+
+| Setting | Recommended for you |
+|--------|----------------------|
+| **Required approving review count** | `0` if you are the only collaborator (you cannot approve your own PR). Use `1` if you have a second reviewer. |
+| **Dismiss stale pull request approvals when new commits are pushed** | On (optional) |
+| **Require approval of the most recent reviewable push** | On if you use reviewers |
+| **Require conversation resolution before merging** | Optional |
+| **Allowed merge methods** | Leave default (merge / squash / rebase as you prefer) |
+
+Prod approval still happens in Step 4 via the **`production`** environment.
+
+#### 3. Require status checks to pass
+
+Open **sub-options**:
+
+1. Turn on **Require branches to be up to date before merging** (wording: “strict” / up to date — keeps PR synced with `main` before merge).
+2. Under **Status checks that are required**, click **Add checks** and add **both** (search by name):
+
+   - `Build assess`
+   - `Build ibo`
+
+   These are job names from [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). GitHub may show them as:
+
+   - `Build assess` / `Build ibo`, or  
+   - `CI / Build assess` / `CI / Build ibo`
+
+   If nothing appears in search, run CI once: open [Actions → CI](https://github.com/mckinleycundiff/customercircle/actions/workflows/ci.yml), confirm a recent run on `main` succeeded, then try **Add checks** again.
+
+3. Do **not** require every check in the repo unless you intend to (Pages deploy is unrelated to Phase 0 apps).
+
+#### 4. Block force pushes (recommended)
+
+Stops rewriting `main` history with `git push --force`.
+
+### D. Bypass list (optional)
+
+**Bypass list** → leave empty for strongest protection, or add only a machine account you trust. Do not add yourself if you want the rules to always apply.
+
+### E. Save
+
+Click **Create** or **Save changes** at the bottom.
+
+### Verify
+
+1. Open [Rulesets](https://github.com/mckinleycundiff/customercircle/settings/rules) — **Protect main** should show **Active** and target `main`.
+2. Optional: open a tiny docs-only PR; merge should stay blocked until **Build assess** and **Build ibo** are green.
 
 ---
 
