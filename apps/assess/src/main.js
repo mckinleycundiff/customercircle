@@ -1,4 +1,7 @@
+import { mountEnvChrome } from './env-chrome.js';
+
 const CC = window.CC_CONFIG || {};
+mountEnvChrome(CC);
 const SUPABASE_URL = CC.supabaseUrl || '';
 const ANON_KEY = CC.supabaseAnonKey || '';
 

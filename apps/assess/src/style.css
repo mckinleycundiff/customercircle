@@ -13,6 +13,30 @@ body {
   color: var(--text);
   min-height: 100dvh;
 }
+.env-dev-banner {
+  background: #c2410c;
+  color: #fff;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 7px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.app-version {
+  position: fixed;
+  right: 10px;
+  bottom: 8px;
+  font-size: 0.62rem;
+  color: var(--dim);
+  opacity: 0.65;
+  z-index: 5;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
 #app { max-width: 480px; margin: 0 auto; padding: 20px 16px 32px; }
 .hero { text-align: center; margin-bottom: 24px; }
 .avatar {

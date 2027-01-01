@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { formatAnswersForDisplay } from './format-answers.js';
+import { mountEnvChrome } from './env-chrome.js';
 
 const CC = window.CC_CONFIG || {};
 const sb = createClient(CC.supabaseUrl, CC.supabaseAnonKey);
@@ -400,4 +401,5 @@ sb.auth.onAuthStateChange(async (_ev, session) => {
   await render();
 });
 
+mountEnvChrome(CC);
 boot();
