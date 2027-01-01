@@ -193,24 +193,61 @@ async function submitContact() {
   }
 }
 
+function answerRowsHtml(summary) {
+  if (!summary?.length) return '';
+  return `<div class="answers-review" style="margin:16px 0;text-align:left;">
+    <p style="font-size:.8rem;font-weight:700;color:var(--accent);margin-bottom:8px;">Your responses</p>
+    ${summary
+      .map(
+        (r) => `<div style="margin-bottom:10px;">
+      <p style="font-size:.78rem;color:var(--dim);margin-bottom:2px;">${esc(r.question)}</p>
+      <p style="font-size:.9rem;line-height:1.35;">${esc(r.answer)}</p>
+    </div>`,
+      )
+      .join('')}
+  </div>`;
+}
+
 function renderResults(data) {
   const root = document.getElementById('app');
   state.step = state.questions.length + 1;
+  let summary = data.answer_summary || [];
+  if (!summary.length && state.questions.length) {
+    summary = state.questions
+      .map((q) => {
+        const raw = state.answers[q.id];
+        if (raw == null) return null;
+        let answer = '';
+        if (q.type === 'single') answer = q.options.find((o) => o.id === raw)?.label || raw;
+        else if (Array.isArray(raw)) answer = raw.map((id) => q.options.find((o) => o.id === id)?.label || id).join(', ');
+        return { question: q.prompt, answer };
+      })
+      .filter(Boolean);
+  }
   root.innerHTML = `
     ${iboHeader()}
     <div class="result-card">
       <span class="badge">${esc(data.persona_label)}</span>
-      <p style="line-height:1.5;margin-bottom:16px;">${esc(data.insight)}</p>
+      <p style="line-height:1.5;margin-bottom:8px;">${esc(data.insight)}</p>
+      ${answerRowsHtml(summary)}
       <button type="button" class="btn secondary" id="print-btn">View / save summary</button>
     </div>
     <p class="note" style="margin-top:16px;">${esc(state.ibo?.display_name || 'Your guide')} will reach out soon.</p>
   `;
   document.getElementById('print-btn').onclick = () => {
     const w = window.open('', '_blank');
-    w.document.write(`<html><head><title>Wellness summary</title></head><body style="font-family:sans-serif;padding:24px">
+    const rows = summary
+      .map(
+        (r) => `<tr><td style="padding:8px 12px 8px 0;color:#666;vertical-align:top;font-size:14px;">${esc(r.question)}</td>
+      <td style="padding:8px 0;font-size:14px;"><strong>${esc(r.answer)}</strong></td></tr>`,
+      )
+      .join('');
+    w.document.write(`<html><head><title>Wellness summary</title></head><body style="font-family:sans-serif;padding:24px;max-width:560px">
       <h1>${esc(data.persona_label)}</h1>
       <p>${esc(data.insight)}</p>
-      <p style="color:#666;font-size:14px;">Prepared for you by ${esc(state.ibo?.display_name || 'your guide')} via CustomerCircle.</p>
+      <h2 style="font-size:16px;margin-top:24px;">Your responses</h2>
+      <table>${rows}</table>
+      <p style="color:#666;font-size:14px;margin-top:24px;">Prepared for you by ${esc(state.ibo?.display_name || 'your guide')} via CustomerCircle.</p>
     </body></html>`);
     w.document.close();
     w.print();

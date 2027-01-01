@@ -119,6 +119,34 @@ export const PERSONA_LABELS: Record<Persona, string> = {
   not_ready: 'Not ready yet',
 };
 
+type QuestionDisplay = {
+  id: string;
+  type: string;
+  prompt: string;
+  options?: { id: string; label: string }[];
+};
+
+export function formatAnswersForDisplay(
+  questions: QuestionDisplay[],
+  answers: Record<string, unknown>,
+): { question: string; answer: string }[] {
+  const rows: { question: string; answer: string }[] = [];
+  for (const q of questions) {
+    const raw = answers[q.id];
+    if (raw == null || raw === '') continue;
+    let text = '';
+    if (q.type === 'single' && typeof raw === 'string') {
+      text = q.options?.find((o) => o.id === raw)?.label || raw;
+    } else if (q.type === 'multi' && Array.isArray(raw)) {
+      text = raw.map((id) => q.options?.find((o) => o.id === id)?.label || id).filter(Boolean).join(', ');
+    } else {
+      text = String(raw);
+    }
+    rows.push({ question: q.prompt, answer: text || '—' });
+  }
+  return rows;
+}
+
 export const PERSONA_INSIGHTS: Record<Persona, string> = {
   already_investing:
     "You're already putting real effort into your health. Your guide will reach out with ideas that match someone who values quality and consistency—not a one-size-fits-all pitch.",

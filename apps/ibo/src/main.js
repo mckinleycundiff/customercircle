@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { formatAnswersForDisplay } from '../../shared/format-answers.js';
 
 const CC = window.CC_CONFIG || {};
 const sb = createClient(CC.supabaseUrl, CC.supabaseAnonKey);
@@ -29,9 +30,34 @@ function assessmentUrl(token) {
 /** Share link for prospects — use assess app URL configured at deploy time */
 function shareLink(token) {
   if (CC.assessmentShareBase) {
-    return `${CC.assessmentShareBase.replace(/\/$/, '')}/r/${token}`;
+    return `${CC.assessmentShareBase.replace(/\/$/, '')}/#/r/${token}`;
   }
-  return `https://YOUR-ASSESS-HOST/r/${token}`;
+  return `https://YOUR-ASSESS-HOST/#/r/${token}`;
+}
+
+const PHOTO_BUCKET = 'profile-photos';
+
+async function uploadProfilePhoto(file) {
+  if (!file || !user) throw new Error('Choose a photo first.');
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${user.id}/avatar.${ext}`;
+  const { error: upErr } = await sb.storage.from(PHOTO_BUCKET).upload(path, file, {
+    upsert: true,
+    contentType: file.type || 'image/jpeg',
+  });
+  if (upErr) {
+    throw new Error(
+      upErr.message?.includes('Bucket')
+        ? 'Photo storage is not set up yet. Apply the profile-photos migration in Supabase.'
+        : upErr.message || 'Upload failed.',
+    );
+  }
+  const { data } = sb.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+  const photo_url = data.publicUrl;
+  const { error } = await sb.from('profiles').update({ photo_url }).eq('id', user.id);
+  if (error) throw error;
+  profile.photo_url = photo_url;
+  return photo_url;
 }
 
 async function ensureProfile() {
@@ -57,15 +83,14 @@ async function signInGoogle() {
 }
 
 async function saveOnboarding(form) {
-  const { error } = await sb
-    .from('profiles')
-    .update({
-      first_name: form.first_name,
-      last_name: form.last_name || null,
-      amway_id: form.amway_id,
-      onboarding_complete: true,
-    })
-    .eq('id', user.id);
+  const patch = {
+    first_name: form.first_name,
+    last_name: form.last_name || null,
+    amway_id: form.amway_id,
+    onboarding_complete: true,
+  };
+  if (form.photo_url) patch.photo_url = form.photo_url;
+  const { error } = await sb.from('profiles').update(patch).eq('id', user.id);
   if (error) {
     if (error.message?.includes('unique') || error.code === '23505') {
       throw new Error('That Amway IBO number is already linked to another account.');
@@ -88,7 +113,7 @@ async function loadLeadDetail(customerId) {
   const { data: customer } = await sb.from('customers').select('*').eq('id', customerId).single();
   const { data: subs } = await sb
     .from('assessment_submissions')
-    .select('*')
+    .select('*, assessment_versions(questions_json)')
     .eq('customer_id', customerId)
     .order('created_at', { ascending: false });
   const unseen = (subs || []).filter((s) => !s.ibo_seen_at);
@@ -96,6 +121,20 @@ async function loadLeadDetail(customerId) {
     await sb.from('assessment_submissions').update({ ibo_seen_at: new Date().toISOString() }).eq('id', s.id);
   }
   return { customer, subs: subs || [] };
+}
+
+function submissionAnswersHtml(sub) {
+  const questions = sub.assessment_versions?.questions_json || [];
+  const rows = formatAnswersForDisplay(questions, sub.answers_json || {});
+  if (!rows.length) return '<p class="lead">No answers stored for this submission.</p>';
+  return rows
+    .map(
+      (r) => `<div style="margin:10px 0 0;">
+      <p style="font-size:.78rem;color:var(--dim);">${esc(r.question)}</p>
+      <p style="font-size:.9rem;margin-top:2px;">${esc(r.answer)}</p>
+    </div>`,
+    )
+    .join('');
 }
 
 function renderLogin(root) {
@@ -120,6 +159,9 @@ function renderOnboarding(root) {
       <input class="field" id="f-last" value="${esc(profile?.last_name || '')}" />
       <label>Amway IBO number</label>
       <input class="field" id="f-amway" value="${esc(profile?.amway_id || '')}" />
+      <label>Profile photo (optional)</label>
+      <input type="file" id="f-photo" accept="image/jpeg,image/png,image/webp" class="field" style="padding:8px;" />
+      <p class="lead" style="margin-bottom:12px;">Shown on your public assessment page.</p>
       <label style="display:flex;align-items:center;gap:8px;margin:12px 0;">
         <input type="checkbox" id="f-attest" /> I confirm this is my Amway IBO number.
       </label>
@@ -135,10 +177,14 @@ function renderOnboarding(root) {
       return;
     }
     try {
+      const photoFile = document.getElementById('f-photo').files[0];
+      let photo_url;
+      if (photoFile) photo_url = await uploadProfilePhoto(photoFile);
       await saveOnboarding({
         first_name: document.getElementById('f-first').value.trim(),
         last_name: document.getElementById('f-last').value.trim(),
         amway_id: document.getElementById('f-amway').value.trim(),
+        photo_url,
       });
       route = 'home';
       render();
@@ -157,6 +203,13 @@ async function renderHome(root) {
   root.innerHTML = `
     <header><h1>CustomerCircle</h1></header>
     <main>
+      <div class="card">
+        <strong>Your profile</strong>
+        ${profile?.photo_url ? `<img src="${esc(profile.photo_url)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;margin:8px 0;" />` : ''}
+        <label style="margin-top:8px;">Update photo</label>
+        <input type="file" id="home-photo" accept="image/jpeg,image/png,image/webp" class="field" style="padding:8px;" />
+        <p id="photo-err" class="lead" style="color:#c00;"></p>
+      </div>
       <div class="card">
         <strong>Share your assessment</strong>
         <p class="lead" style="margin-top:6px;">Health interest · v1</p>
@@ -186,6 +239,20 @@ async function renderHome(root) {
   document.getElementById('copy-link').onclick = () => {
     navigator.clipboard.writeText(link);
   };
+  const photoInput = document.getElementById('home-photo');
+  if (photoInput) {
+    photoInput.onchange = async () => {
+      const errEl = document.getElementById('photo-err');
+      errEl.textContent = '';
+      try {
+        await uploadProfilePhoto(photoInput.files[0]);
+        route = 'home';
+        render();
+      } catch (e) {
+        errEl.textContent = e.message || 'Upload failed.';
+      }
+    };
+  }
   document.getElementById('sign-out').onclick = () => sb.auth.signOut();
   root.querySelectorAll('a.row').forEach((a) => {
     a.onclick = (e) => {
@@ -229,6 +296,7 @@ async function renderLead(root, customerId) {
           (s) => `<div class="card">
         <span class="badge">${esc(PERSONA_LABELS[s.persona] || s.persona)}</span>
         <p class="lead">${new Date(s.created_at).toLocaleString()}</p>
+        ${submissionAnswersHtml(s)}
       </div>`,
         )
         .join('')}

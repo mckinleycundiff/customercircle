@@ -2,9 +2,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   PERSONA_INSIGHTS,
   PERSONA_LABELS,
+  formatAnswersForDisplay,
   scoreAssessment,
   type Question,
-} from '../_shared/assessment-score.ts';
+} from './_shared/assessment-score.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -173,11 +174,17 @@ Deno.serve(async (req) => {
     profile.first_name?.trim() ||
     'Your guide';
 
+  const answer_summary = formatAnswersForDisplay(
+    questions as { id: string; type: string; prompt: string; options?: { id: string; label: string }[] }[],
+    answers as Record<string, unknown>,
+  );
+
   return json({
     persona,
     persona_label: PERSONA_LABELS[persona],
     insight: PERSONA_INSIGHTS[persona].replace(/\{IBO First L\.\}/g, iboName).replace(/Your guide/g, iboName),
     dimensions: dimension_scores_json,
+    answer_summary,
     submission_id: sub.id,
     is_update: isUpdate,
   });
