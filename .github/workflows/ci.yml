@@ -26,7 +26,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/assess/package-lock.json
       - run: npm ci
-      - run: npm run build
+      - name: Build
+        env:
+          VITE_CC_BUILD_ID: ${{ github.event_name == 'pull_request' && format('PR{0}', github.event.pull_request.number) || '' }}
+        run: npm run build
 
   build-ibo:
     name: Build ibo
@@ -42,7 +45,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/ibo/package-lock.json
       - run: npm ci
-      - run: npm run build
+      - name: Build
+        env:
+          VITE_CC_BUILD_ID: ${{ github.event_name == 'pull_request' && format('PR{0}', github.event.pull_request.number) || '' }}
+        run: npm run build
 
   ci:
     name: CI

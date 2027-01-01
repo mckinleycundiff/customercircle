@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { formatAnswersForDisplay } from './format-answers.js';
 import { mountEnvChrome } from './env-chrome.js';
+import { savePushToken, setPushNotifyAssessment } from './push-prefs.js';
 
 const CC = window.CC_CONFIG || {};
 const sb = createClient(CC.supabaseUrl, CC.supabaseAnonKey);
@@ -290,6 +291,24 @@ async function renderHome(root) {
         <div class="link-box" id="share-link">${esc(link)}</div>
         <button type="button" class="btn block" id="copy-link">Copy link</button>
       </div>
+      <div class="card">
+        <strong>Notifications</strong>
+        <label class="check-row">
+          <input type="checkbox" id="push-notify" ${profile?.push_notify_assessment !== false ? 'checked' : ''} />
+          Alert me when someone completes my assessment
+        </label>
+        <p class="lead" style="margin-top:8px;">Phone alerts need the Android app (Capacitor + Firebase). Your choice is saved now.</p>
+        ${
+          CC.env !== 'production'
+            ? `<details class="qa-push">
+          <summary>Dev QA — register FCM test token</summary>
+          <input type="text" class="input" id="qa-fcm-token" placeholder="FCM device token" autocomplete="off" />
+          <button type="button" class="btn secondary block" id="qa-save-token">Save test token</button>
+          <p class="lead" id="qa-token-msg"></p>
+        </details>`
+            : ''
+        }
+      </div>
       <h2>Leads ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>
       ${
         leads.length
@@ -313,6 +332,27 @@ async function renderHome(root) {
   document.getElementById('copy-link').onclick = () => {
     navigator.clipboard.writeText(link);
   };
+  document.getElementById('push-notify')?.addEventListener('change', async (ev) => {
+    try {
+      await setPushNotifyAssessment(sb, user.id, ev.target.checked);
+      profile.push_notify_assessment = ev.target.checked;
+    } catch (e) {
+      alert(e.message || 'Could not save notification preference.');
+      ev.target.checked = !ev.target.checked;
+    }
+  });
+  document.getElementById('qa-save-token')?.addEventListener('click', async () => {
+    const msg = document.getElementById('qa-token-msg');
+    const input = document.getElementById('qa-fcm-token');
+    msg.textContent = '';
+    try {
+      await savePushToken(sb, user.id, { platform: 'android', token: input.value, deviceLabel: 'dev QA' });
+      msg.textContent = 'Token saved. Complete an assessment to test push (requires FCM_SERVER_KEY on Supabase).';
+      input.value = '';
+    } catch (e) {
+      msg.textContent = e.message || 'Save failed.';
+    }
+  });
   root.querySelectorAll('a.row').forEach((a) => {
     a.onclick = (e) => {
       e.preventDefault();

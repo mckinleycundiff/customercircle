@@ -19,6 +19,8 @@ export function mountEnvChrome(config) {
   const ver = document.createElement('div');
   ver.className = 'app-version';
   ver.setAttribute('aria-hidden', 'true');
-  ver.textContent = `v${APP_VERSION}`;
+  const buildId = typeof __CC_BUILD_ID__ !== 'undefined' ? __CC_BUILD_ID__ : '';
+  const qaId = CC.env !== 'production' && buildId ? ` · ${buildId}` : '';
+  ver.textContent = `v${APP_VERSION}${qaId}`;
   document.body.append(ver);
 }
