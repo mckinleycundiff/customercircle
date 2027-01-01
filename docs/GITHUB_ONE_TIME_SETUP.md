@@ -74,19 +74,24 @@ Prod approval still happens in Step 4 via the **`production`** environment.
 Open **sub-options**:
 
 1. Turn on **Require branches to be up to date before merging** (wording: “strict” / up to date — keeps PR synced with `main` before merge).
-2. Under **Status checks that are required**, click **Add checks** and add **both** (search by name):
+2. GitHub often shows **only “manual add”** (no searchable list) until checks have run on `main`. That is normal. Use **one** of these:
+
+   **Option A — one check (easiest after next CI run on `main`):**  
+   Manual add exactly: `CI`  
+   (Aggregate job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs after both app builds.)
+
+   **Option B — two checks (works today on `main`):**  
+   Manual add **each** name exactly (case and spaces matter):
 
    - `Build assess`
    - `Build ibo`
 
-   These are job names from [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). GitHub may show them as:
+   Confirm names on the [merge commit checks](https://github.com/mckinleycundiff/customercircle/commit/01df9100fda714f5d164c4a2567cdd19e00686ed) → green ✓ → open **Details** on the **CI** workflow run.
 
-   - `Build assess` / `Build ibo`, or  
-   - `CI / Build assess` / `CI / Build ibo`
+   **Option C — workflow rule (no typing check names):**  
+   If your ruleset has **Require workflows to pass before merging** (separate from status checks), add workflow **CI** (file `.github/workflows/ci.yml`). You can use this **instead of** Option A/B, not in addition.
 
-   If nothing appears in search, run CI once: open [Actions → CI](https://github.com/mckinleycundiff/customercircle/actions/workflows/ci.yml), confirm a recent run on `main` succeeded, then try **Add checks** again.
-
-3. Do **not** require every check in the repo unless you intend to (Pages deploy is unrelated to Phase 0 apps).
+3. Do **not** require every check in the repo unless you intend to (e.g. **build** / **deploy** from GitHub Pages are unrelated to Phase 0 apps).
 
 #### 4. Block force pushes (recommended)
 
