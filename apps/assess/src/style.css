@@ -1,0 +1,51 @@
+:root {
+  --bg: #f7f7f8;
+  --card: #fff;
+  --border: #e5e5ea;
+  --text: #2c2c2c;
+  --dim: #8e8e93;
+  --accent: #38539a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+}
+#app { max-width: 480px; margin: 0 auto; padding: 20px 16px 32px; }
+.hero { text-align: center; margin-bottom: 24px; }
+.avatar {
+  width: 72px; height: 72px; border-radius: 50%;
+  object-fit: cover; border: 2px solid var(--border);
+  margin-bottom: 10px;
+}
+.avatar-ph {
+  width: 72px; height: 72px; border-radius: 50%;
+  background: #e8ecf7; color: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem; font-weight: 700; margin: 0 auto 10px;
+}
+h1 { font-size: 1.35rem; margin-bottom: 8px; }
+.lead { color: var(--dim); font-size: 0.95rem; line-height: 1.45; }
+.progress { font-size: 0.8rem; color: var(--dim); margin-bottom: 12px; }
+.q-title { font-size: 1.05rem; font-weight: 650; margin-bottom: 14px; line-height: 1.35; }
+.opt {
+  display: block; width: 100%; text-align: left;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+  font-size: 0.95rem; cursor: pointer;
+}
+.opt.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 83, 154, 0.2); }
+.btn {
+  width: 100%; border: none; border-radius: 14px;
+  padding: 14px; font-size: 1rem; font-weight: 600;
+  background: var(--accent); color: #fff; cursor: pointer; margin-top: 8px;
+}
+.btn.secondary { background: #e8ecf7; color: var(--accent); }
+.field { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 10px; font-size: 1rem; }
+label { font-size: 0.85rem; color: var(--dim); display: block; margin-bottom: 4px; }
+.note { font-size: 0.78rem; color: var(--dim); line-height: 1.4; margin-top: 8px; }
+.result-card { background: var(--card); border-radius: 16px; padding: 18px; border: 1px solid var(--border); }
+.badge { display: inline-block; background: #e8ecf7; color: var(--accent); font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
+.err { color: #c00; font-size: 0.9rem; margin: 12px 0; }
