@@ -33,6 +33,8 @@ On **non-production** (`CC_CONFIG.env !== 'production'`), the footer also shows 
 | Merge commit | Grok / local builds: `git log -1` subject `Merge pull request #n`. |
 | Git SHA | Fallback when no PR is detected. |
 
+Build helper lives in each app folder (`apps/ibo/vite-build-label.mjs`, same in `assess`) so Grok publish bundles it.
+
 Prod shows **version only** (no PR/SHA).
 
 ## Release checklist
