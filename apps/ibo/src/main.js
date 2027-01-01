@@ -123,6 +123,86 @@ async function loadLeadDetail(customerId) {
   return { customer, subs: subs || [] };
 }
 
+function profileInitial() {
+  const n = profile?.first_name?.trim()?.[0] || user?.email?.[0] || '?';
+  return n.toUpperCase();
+}
+
+function appHeaderHtml(titleInner) {
+  const av = profile?.photo_url
+    ? `<img class="user-menu-avatar" src="${esc(profile.photo_url)}" alt="" />`
+    : `<span class="user-menu-avatar">${esc(profileInitial())}</span>`;
+  return `<header class="app-header">
+    <div class="app-header-title">${titleInner}</div>
+    <div class="user-menu" id="user-menu">
+      <button type="button" class="user-menu-btn" id="user-menu-btn" aria-expanded="false" aria-haspopup="menu" aria-label="Account menu">
+        ${av}
+        <span class="user-menu-chev" aria-hidden="true">▼</span>
+      </button>
+      <div class="user-menu-panel" id="user-menu-panel" role="menu" hidden>
+        <button type="button" class="user-menu-item" id="menu-photo" role="menuitem">Update profile photo</button>
+        <input type="file" id="menu-photo-input" accept="image/jpeg,image/png,image/webp" hidden />
+        <p id="menu-photo-err" class="menu-err" hidden></p>
+        <button type="button" class="user-menu-item danger" id="menu-sign-out" role="menuitem">Sign out</button>
+      </div>
+    </div>
+  </header>`;
+}
+
+function closeUserMenu() {
+  const panel = document.getElementById('user-menu-panel');
+  const btn = document.getElementById('user-menu-btn');
+  if (!panel || !btn) return;
+  panel.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
+  document.getElementById('user-menu')?.classList.remove('open');
+}
+
+function wireUserMenu() {
+  const menu = document.getElementById('user-menu');
+  const btn = document.getElementById('user-menu-btn');
+  const panel = document.getElementById('user-menu-panel');
+  if (!menu || !btn || !panel) return;
+
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const open = panel.hidden;
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.classList.toggle('open', open);
+  };
+
+  const closeOnOutside = (e) => {
+    if (!menu.contains(e.target)) closeUserMenu();
+  };
+  document.removeEventListener('click', wireUserMenu._outside);
+  wireUserMenu._outside = closeOnOutside;
+  document.addEventListener('click', closeOnOutside);
+
+  document.getElementById('menu-photo').onclick = () => {
+    document.getElementById('menu-photo-input').click();
+  };
+
+  document.getElementById('menu-photo-input').onchange = async (ev) => {
+    const errEl = document.getElementById('menu-photo-err');
+    errEl.hidden = true;
+    errEl.textContent = '';
+    try {
+      await uploadProfilePhoto(ev.target.files[0]);
+      closeUserMenu();
+      await render();
+    } catch (e) {
+      errEl.hidden = false;
+      errEl.textContent = e.message || 'Upload failed.';
+    }
+  };
+
+  document.getElementById('menu-sign-out').onclick = () => {
+    closeUserMenu();
+    sb.auth.signOut();
+  };
+}
+
 function submissionAnswersHtml(sub) {
   const questions = sub.assessment_versions?.questions_json || [];
   const rows = formatAnswersForDisplay(questions, sub.answers_json || {});
@@ -201,15 +281,8 @@ async function renderHome(root) {
   const link = token ? shareLink(token) : '—';
 
   root.innerHTML = `
-    <header><h1>CustomerCircle</h1></header>
+    ${appHeaderHtml('<h1>CustomerCircle</h1>')}
     <main>
-      <div class="card">
-        <strong>Your profile</strong>
-        ${profile?.photo_url ? `<img src="${esc(profile.photo_url)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;margin:8px 0;" />` : ''}
-        <label style="margin-top:8px;">Update photo</label>
-        <input type="file" id="home-photo" accept="image/jpeg,image/png,image/webp" class="field" style="padding:8px;" />
-        <p id="photo-err" class="lead" style="color:#c00;"></p>
-      </div>
       <div class="card">
         <strong>Share your assessment</strong>
         <p class="lead" style="margin-top:6px;">Health interest · v1</p>
@@ -233,27 +306,12 @@ async function renderHome(root) {
               .join('')
           : '<p class="lead">No assessments yet. Share your link to get started.</p>'
       }
-      <button type="button" class="btn block" id="sign-out" style="margin-top:24px;background:#e8ecf7;color:var(--accent);">Sign out</button>
     </main>
   `;
+  wireUserMenu();
   document.getElementById('copy-link').onclick = () => {
     navigator.clipboard.writeText(link);
   };
-  const photoInput = document.getElementById('home-photo');
-  if (photoInput) {
-    photoInput.onchange = async () => {
-      const errEl = document.getElementById('photo-err');
-      errEl.textContent = '';
-      try {
-        await uploadProfilePhoto(photoInput.files[0]);
-        route = 'home';
-        render();
-      } catch (e) {
-        errEl.textContent = e.message || 'Upload failed.';
-      }
-    };
-  }
-  document.getElementById('sign-out').onclick = () => sb.auth.signOut();
   root.querySelectorAll('a.row').forEach((a) => {
     a.onclick = (e) => {
       e.preventDefault();
@@ -273,7 +331,7 @@ async function renderLead(root, customerId) {
     not_ready: 'Nurture only; education, no pressure.',
   };
   root.innerHTML = `
-    <header><h1><a href="#" id="back" style="color:var(--accent);text-decoration:none;">← Leads</a></h1></header>
+    ${appHeaderHtml('<h1><a href="#" id="back" style="color:var(--accent);text-decoration:none;">← Leads</a></h1>')}
     <main>
       <div class="card">
         <h2 style="margin:0 0 8px;">${esc(customer.name)}</h2>
@@ -302,6 +360,7 @@ async function renderLead(root, customerId) {
         .join('')}
     </main>
   `;
+  wireUserMenu();
   document.getElementById('back').onclick = (e) => {
     e.preventDefault();
     route = 'home';
