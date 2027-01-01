@@ -2,8 +2,13 @@ import { chromium } from 'playwright';
 import { mkdir } from 'fs/promises';
 
 const base = process.argv[2] || 'http://127.0.0.1:5173';
-const token = process.argv[3] || 'wI3xz5sDHeANvnk0';
+const token = process.argv[3];
 const outDir = process.argv[4] || '/opt/cursor/artifacts';
+
+if (!token) {
+  console.error('Usage: node capture-screens.mjs [baseUrl] <assessmentToken> [outDir]');
+  process.exit(1);
+}
 
 await mkdir(outDir, { recursive: true });
 
